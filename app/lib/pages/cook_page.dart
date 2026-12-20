@@ -6,6 +6,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../core/format.dart';
 import '../core/models.dart' hide Step;
+import '../core/timer_alerts.dart';
 import '../core/scope.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/theme.dart';
@@ -21,6 +22,11 @@ class CookTimer {
   DateTime? _endsAt;
   Duration? _pausedLeft;
   bool rang = false;
+
+  /// Geplante Systembenachrichtigung
+  int? alertId;
+
+  DateTime? get endsAt => paused ? null : _endsAt;
 
   bool get paused => _pausedLeft != null;
   Duration get left => _pausedLeft ?? _endsAt!.difference(DateTime.now());
@@ -65,6 +71,9 @@ class _CookPageState extends State<CookPage> {
   @override
   void dispose() {
     _tick?.cancel();
+    for (final t in _timers) {
+      TimerAlerts.cancel(t.alertId);
+    }
     WakelockPlus.disable().catchError((_) {});
     super.dispose();
   }
@@ -82,6 +91,7 @@ class _CookPageState extends State<CookPage> {
 
   /// Klingeln: Systemton und Vibration, dazu ein Hinweis
   Future<void> _ring(CookTimer t) async {
+    TimerAlerts.cancel(t.alertId);
     for (var i = 0; i < 3; i++) {
       SystemSound.play(SystemSoundType.alert);
       HapticFeedback.heavyImpact();
@@ -90,7 +100,47 @@ class _CookPageState extends State<CookPage> {
     if (mounted) showMessage(context, L.of(context).timerDone(t.label));
   }
 
-  void _startTimer(Duration d, String label) => setState(() => _timers.add(CookTimer(label, d)));
+  Future<void> _startTimer(Duration d, String label) async {
+    final t = CookTimer(label, d);
+    setState(() => _timers.add(t));
+    await _askAlerts();
+    await _schedule(t);
+  }
+
+  /// Systembenachrichtigung zum Ablauf, damit der Timer auch bei gesperrtem Handy meldet
+  Future<void> _schedule(CookTimer t) async {
+    final at = t.endsAt;
+    if (at == null || !TimerAlerts.supported || !mounted) return;
+    final title = L.of(context).timerDone(t.label);
+    t.alertId = await TimerAlerts.schedule(at, title, widget.recipe.name);
+  }
+
+  void _toggle(CookTimer t) {
+    setState(t.toggle);
+    TimerAlerts.cancel(t.alertId);
+    t.alertId = null;
+    if (!t.paused) _schedule(t);
+  }
+
+  void _remove(CookTimer t) {
+    TimerAlerts.cancel(t.alertId);
+    setState(() => _timers.remove(t));
+  }
+
+  /// Beim ersten Timer: Benachrichtigungen erlauben, unter Android einmal nach
+  /// „Wecker und Erinnerungen“ fragen (sonst meldet sich der Timer evtl. verspätet).
+  Future<void> _askAlerts() async {
+    if (!TimerAlerts.supported) return;
+    final st = context.settings;
+    await TimerAlerts.requestPermission();
+    if (st.exactAlarmAsked || await TimerAlerts.exactAllowed() || !mounted) return;
+    await st.setExactAlarmAsked();
+    if (!mounted) return;
+    final l = L.of(context);
+    if (await confirm(context, title: l.exactAlarmTitle, text: l.exactAlarmText, yes: l.allow)) {
+      await TimerAlerts.requestExact();
+    }
+  }
 
   Future<void> _customTimer() async {
     final l = L.of(context);
@@ -180,8 +230,8 @@ class _CookPageState extends State<CookPage> {
                       for (final t in _timers)
                         _TimerTile(
                           timer: t,
-                          onTap: () => setState(t.toggle),
-                          onRemove: () => setState(() => _timers.remove(t)),
+                          onTap: () => _toggle(t),
+                          onRemove: () => _remove(t),
                         ),
                     ],
                   ),

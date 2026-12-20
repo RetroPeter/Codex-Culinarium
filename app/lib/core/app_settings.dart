@@ -25,6 +25,8 @@ class AppSettings extends ChangeNotifier {
   static const _appearance = 'appearance';
   static const _language = 'language';
   static const _mealplan = 'mealplan';
+  static const _shopping = 'shopping';
+  static const _exactAsked = 'exact_alarm_asked';
   static const _listMode = 'list_mode';
   static const _wakelock = 'cook_wakelock';
   static const _goodsUrl = 'goods_url';
@@ -46,6 +48,9 @@ class AppSettings extends ChangeNotifier {
 
   /// Wochenplan ein- oder ausblenden (Standard: an)
   bool get mealplan => _prefs.getBool(_mealplan) ?? true;
+
+  /// Reiter „Einkauf“; „Einkaufen“ am Rezept bleibt, solange GoodsList eingerichtet ist
+  bool get shoppingTab => _prefs.getBool(_shopping) ?? true;
 
   ListMode get listMode => _prefs.getString(_listMode) == 'grid' ? ListMode.grid : ListMode.list;
 
@@ -128,6 +133,10 @@ class AppSettings extends ChangeNotifier {
         await _prefs.setBool(_mealplan, p['mealplan'] as bool);
         changed = true;
       }
+      if (p['shopping'] is bool && p['shopping'] != shoppingTab) {
+        await _prefs.setBool(_shopping, p['shopping'] as bool);
+        changed = true;
+      }
       if (changed) notifyListeners();
     } catch (_) {
       // Ohne Server bleiben die Werte des Geräts
@@ -162,6 +171,17 @@ class AppSettings extends ChangeNotifier {
     await _prefs.setBool(_mealplan, on);
     notifyListeners();
     _sync({'mealplan': on});
+  }
+
+  /// Einmal nach „Wecker und Erinnerungen“ gefragt (nur auf diesem Gerät)
+  bool get exactAlarmAsked => _prefs.getBool(_exactAsked) ?? false;
+
+  Future<void> setExactAlarmAsked() => _prefs.setBool(_exactAsked, true);
+
+  Future<void> setShoppingTab(bool on) async {
+    await _prefs.setBool(_shopping, on);
+    notifyListeners();
+    _sync({'shopping': on});
   }
 
   Future<void> setListMode(ListMode m) async {

@@ -21,7 +21,7 @@ class LEn extends L {
   String get tabShopping => 'Shopping';
 
   @override
-  String get tabMore => 'More';
+  String get tabSettings => 'Settings';
 
   @override
   String get cancel => 'Cancel';
@@ -673,6 +673,22 @@ class LEn extends L {
 
   @override
   String get showMealplan => 'Meal plan';
+
+  @override
+  String get showShopping => 'Shopping';
+
+  @override
+  String get allow => 'Allow';
+
+  @override
+  String get exactAlarmTitle => 'Timers on time';
+
+  @override
+  String get exactAlarmText =>
+      'For a timer to alert you on time even when your phone is locked, the app needs the “Alarms & reminders” permission. Without it, the alert may arrive a few minutes late.';
+
+  @override
+  String get showShoppingHint => 'Show the “Shopping” tab';
 
   @override
   String get showMealplanHint => 'Show the “Plan” tab and weekly shopping';

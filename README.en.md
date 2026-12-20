@@ -81,7 +81,7 @@ Requires DSM 7.2 or later with **Container Manager**.
    the contents of [`docker-compose.yml`](docker-compose.yml).
 4. **Start:** `http://<NAS-IP>:4040/api/v1/system` then shows the version.
 5. **Set up:** open `http://<NAS-IP>:4040` in a browser, or enter that address in the app
-   under More → "Connect to server", and create the first user (administrator).
+   under Settings → "Connect to server", and create the first user (administrator).
 
 ### Other systems with Docker
 
@@ -90,9 +90,9 @@ Create a folder `data` next to `docker-compose.yml`, adjust `user` (UID:GID), th
 
 ### GoodsList
 
-In the app, enter the GoodsList server address and the list ID under More → GoodsList.
+In the app, enter the GoodsList server address and the list ID under Settings → GoodsList.
 The web interface sends ingredients through the Codex Culinarium server; enter the same
-details in the browser under More → GoodsList. An administrator can set a list for
+details in the browser under Settings → GoodsList. An administrator can set a list for
 everyone under Server → GoodsList.
 
 ### Security and backup
@@ -109,7 +109,7 @@ everyone under Server → GoodsList.
 - Link import on the server only fetches public addresses, never devices on your own
   network.
 - The `data` folder holds the database and photos and belongs in your backup. The server
-  also backs up the database every night to `data/backups`; restore via More → Server →
+  also backs up the database every night to `data/backups`; restore via Settings → Server →
   Backups.
 
 ## Privacy

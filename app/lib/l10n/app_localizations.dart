@@ -118,11 +118,11 @@ abstract class L {
   /// **'Einkauf'**
   String get tabShopping;
 
-  /// No description provided for @tabMore.
+  /// No description provided for @tabSettings.
   ///
   /// In de, this message translates to:
-  /// **'Mehr'**
-  String get tabMore;
+  /// **'Einstellungen'**
+  String get tabSettings;
 
   /// No description provided for @cancel.
   ///
@@ -1251,6 +1251,36 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Wochenplan'**
   String get showMealplan;
+
+  /// No description provided for @showShopping.
+  ///
+  /// In de, this message translates to:
+  /// **'Einkauf'**
+  String get showShopping;
+
+  /// No description provided for @allow.
+  ///
+  /// In de, this message translates to:
+  /// **'Erlauben'**
+  String get allow;
+
+  /// No description provided for @exactAlarmTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Timer pünktlich melden'**
+  String get exactAlarmTitle;
+
+  /// No description provided for @exactAlarmText.
+  ///
+  /// In de, this message translates to:
+  /// **'Damit ein Timer auch bei gesperrtem Handy pünktlich meldet, braucht die App die Erlaubnis „Wecker und Erinnerungen“. Ohne sie kommt die Meldung unter Umständen einige Minuten später.'**
+  String get exactAlarmText;
+
+  /// No description provided for @showShoppingHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Reiter „Einkauf“ anzeigen'**
+  String get showShoppingHint;
 
   /// No description provided for @showMealplanHint.
   ///

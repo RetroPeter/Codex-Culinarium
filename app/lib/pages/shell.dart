@@ -42,7 +42,7 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final l = L.of(context);
     final plan = context.settings.mealplan;
-    final tabs = [_Tab.recipes, if (plan) _Tab.plan, _Tab.shopping, _Tab.more];
+    final tabs = [_Tab.recipes, if (plan) _Tab.plan, if (context.settings.shoppingTab) _Tab.shopping, _Tab.more];
     if (!tabs.contains(_tab)) _tab = _Tab.recipes;
     final index = tabs.indexOf(_tab);
 
@@ -50,7 +50,7 @@ class _ShellState extends State<Shell> {
       _Tab.recipes => (Icons.menu_book_outlined, Icons.menu_book, l.tabRecipes),
       _Tab.plan => (Icons.calendar_month_outlined, Icons.calendar_month, l.tabPlan),
       _Tab.shopping => (Icons.shopping_basket_outlined, Icons.shopping_basket, l.tabShopping),
-      _Tab.more => (Icons.more_horiz, Icons.more_horiz, l.tabMore),
+      _Tab.more => (Icons.settings_outlined, Icons.settings, l.tabSettings),
     };
 
     final pages = IndexedStack(

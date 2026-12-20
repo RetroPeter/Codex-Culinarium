@@ -133,6 +133,8 @@ class _RecipePageState extends State<RecipePage> {
     final steps = _Steps(recipe: r, factor: _factor);
     final extras = _Extras(recipe: r);
 
+    final st = context.settings;
+    final shop = st.shoppingTab || st.goodsTarget.complete;
     final bottom = Container(
       decoration: BoxDecoration(
         color: p.card,
@@ -143,14 +145,16 @@ class _RecipePageState extends State<RecipePage> {
         maxWidth: 700,
         child: Row(
           children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () => showShoppingSheet(context, r, _factor),
-                icon: const Icon(Icons.shopping_basket_outlined, size: 18),
-                label: Text(l.shop),
+            if (shop) ...[
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => showShoppingSheet(context, r, _factor),
+                  icon: const Icon(Icons.shopping_basket_outlined, size: 18),
+                  label: Text(l.shop),
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
+              const SizedBox(width: 10),
+            ],
             Expanded(
               child: FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: p.accent, foregroundColor: Palette.navy),

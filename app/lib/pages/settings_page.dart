@@ -32,7 +32,7 @@ class SettingsPage extends StatelessWidget {
     return ListenableBuilder(
       listenable: kitchen,
       builder: (context, _) => Scaffold(
-        appBar: AppBar(title: Text(l.tabMore)),
+        appBar: AppBar(title: Text(l.tabSettings)),
         body: Constrained(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 40),
@@ -106,6 +106,13 @@ class SettingsPage extends StatelessWidget {
                     subtitle: Text(l.showMealplanHint),
                     value: st.mealplan,
                     onChanged: st.setMealplan,
+                  ),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.shopping_basket_outlined),
+                    title: Text(l.showShopping),
+                    subtitle: Text(l.showShoppingHint),
+                    value: st.shoppingTab,
+                    onChanged: st.setShoppingTab,
                   ),
                   if (!kIsWeb)
                     SwitchListTile(

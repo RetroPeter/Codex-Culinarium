@@ -21,7 +21,7 @@ class LDe extends L {
   String get tabShopping => 'Einkauf';
 
   @override
-  String get tabMore => 'Mehr';
+  String get tabSettings => 'Einstellungen';
 
   @override
   String get cancel => 'Abbrechen';
@@ -675,6 +675,22 @@ class LDe extends L {
 
   @override
   String get showMealplan => 'Wochenplan';
+
+  @override
+  String get showShopping => 'Einkauf';
+
+  @override
+  String get allow => 'Erlauben';
+
+  @override
+  String get exactAlarmTitle => 'Timer pünktlich melden';
+
+  @override
+  String get exactAlarmText =>
+      'Damit ein Timer auch bei gesperrtem Handy pünktlich meldet, braucht die App die Erlaubnis „Wecker und Erinnerungen“. Ohne sie kommt die Meldung unter Umständen einige Minuten später.';
+
+  @override
+  String get showShoppingHint => 'Reiter „Einkauf“ anzeigen';
 
   @override
   String get showMealplanHint => 'Reiter „Plan“ und Wocheneinkauf anzeigen';
