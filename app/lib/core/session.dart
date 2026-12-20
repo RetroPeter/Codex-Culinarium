@@ -176,7 +176,7 @@ class Session extends ChangeNotifier {
   static String get _device => kIsWeb ? 'Browser' : defaultTargetPlatform.name;
 }
 
-/// `192.168.1.5:6070` → `http://192.168.1.5:6070`; Schrägstriche am Ende fallen weg.
+/// `192.168.1.5:4040` → `http://192.168.1.5:4040`; Schrägstriche am Ende fallen weg.
 String normalizeServerUrl(String input) {
   var url = input.trim().replaceAll(RegExp(r'/+$'), '');
   if (!url.contains('://')) url = 'http://$url';

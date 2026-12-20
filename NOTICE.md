@@ -30,3 +30,8 @@ Codex Culinarium contains no code from other recipe managers.
 
 Alle Lizenzen der Bestandteile sind mit der AGPL-3.0 vereinbar.
 All component licenses are compatible with the AGPL-3.0.
+
+## Fotos in den Bildschirmfotos / Photos in the screenshots
+
+Die Essensfotos in `docs/screenshots` stammen von Pexels (pexels.com) und stehen unter der Pexels-Lizenz.
+The food photos in `docs/screenshots` come from Pexels (pexels.com) and are used under the Pexels License.

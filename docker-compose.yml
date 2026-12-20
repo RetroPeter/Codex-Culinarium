@@ -9,7 +9,7 @@ services:
     # Benutzer-ID und Gruppen-ID deines NAS-Benutzers (siehe Anleitung in der README).
     user: "1026:100"
     ports:
-      - "6070:6070"
+      - "4040:4040"
     volumes:
       # Datenbank, Rezeptfotos und Sicherungen
       - ./data:/data

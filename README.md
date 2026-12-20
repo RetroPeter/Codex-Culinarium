@@ -22,6 +22,10 @@
 
 > Die App ist noch in der Testphase.
 
+<p align="center"><img src="docs/screenshots/app-de.png" width="760" alt="App: Wochenplan, Rezept und Kochmodus"></p>
+
+<p align="center"><img src="docs/screenshots/web-de.png" width="760" alt="Weboberfläche des Servers"><br><sub>Oben die App (Wochenplan, Rezept, Kochmodus), unten die Weboberfläche des Servers.</sub></p>
+
 ## Funktionen
 
 - **Ohne Server nutzbar:** Rezepte anlegen, suchen, kochen, planen und einkaufen geht
@@ -81,8 +85,8 @@ Voraussetzung: DSM 7.2 oder neuer mit **Container Manager**.
 3. **Projekt anlegen:** Container Manager → Projekt → Erstellen. Als Pfad
    `docker/codex-culinarium` wählen, als Quelle „docker-compose.yml erstellen“ und den Inhalt
    von [`docker-compose.yml`](docker-compose.yml) einfügen.
-4. **Starten:** Danach zeigt `http://<NAS-IP>:6070/api/v1/system` die Version an.
-5. **Einrichten:** Im Browser `http://<NAS-IP>:6070` öffnen oder in der App unter
+4. **Starten:** Danach zeigt `http://<NAS-IP>:4040/api/v1/system` die Version an.
+5. **Einrichten:** Im Browser `http://<NAS-IP>:4040` öffnen oder in der App unter
    Mehr → „Mit Server verbinden“ diese Adresse eingeben und den ersten Benutzer
    (Administrator) anlegen.
 
@@ -100,7 +104,7 @@ kann unter Server → GoodsList eine Liste für alle vorgeben.
 
 ### Sicherheit und Sicherung
 
-- Den Port 6070 **nicht direkt ins Internet** freigeben. Für unterwegs ein VPN nutzen
+- Den Port 4040 **nicht direkt ins Internet** freigeben. Für unterwegs ein VPN nutzen
   oder einen Reverse-Proxy mit HTTPS.
 - Der Container läuft ohne Root-Rechte, mit schreibgeschütztem Dateisystem und ohne
   Sonderrechte.
@@ -155,9 +159,9 @@ cargo test
 CULINARIUM_WEB=../app/build/web cargo run --release
 ```
 
-Der Server läuft dann auf `http://localhost:6070`, die Daten liegen in `server/data`.
+Der Server läuft dann auf `http://localhost:4040`, die Daten liegen in `server/data`.
 Einstellbar über Umgebungsvariablen: `CULINARIUM_DATA` (Datenordner),
-`CULINARIUM_BIND` (Adresse und Port, Standard `0.0.0.0:6070`),
+`CULINARIUM_BIND` (Adresse und Port, Standard `0.0.0.0:4040`),
 `CULINARIUM_TRUSTED_PROXIES`, `CULINARIUM_NETWORK` (siehe Sicherheit) und
 `CULINARIUM_WEB` (Ordner der Weboberfläche, Standard `web`).
 
@@ -166,7 +170,7 @@ Android-App (APK): `cd app && flutter build apk --release`.
 Tests der App, einschließlich Abgleich zweier Geräte über einen frisch gestarteten Server:
 
 ```
-CULINARIUM_TEST_URL=http://127.0.0.1:6070 flutter test
+CULINARIUM_TEST_URL=http://127.0.0.1:4040 flutter test
 ```
 
 ## Projektaufbau

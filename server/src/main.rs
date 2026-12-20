@@ -4,7 +4,7 @@ use tracing_subscriber::EnvFilter;
 /// Für Dockers HEALTHCHECK: fragt den laufenden Server lokal ab. Ohne Shell und ohne curl im Image.
 fn healthcheck(bind: &str) -> bool {
     use std::io::{Read, Write};
-    let port = bind.rsplit(':').next().unwrap_or("6070");
+    let port = bind.rsplit(':').next().unwrap_or("4040");
     let Ok(mut stream) = std::net::TcpStream::connect(format!("127.0.0.1:{port}")) else {
         return false;
     };

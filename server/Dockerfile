@@ -31,7 +31,7 @@ COPY --from=build /culinarium-server /culinarium-server
 COPY --from=web /app/build/web /web
 ENV CULINARIUM_DATA=/data \
     CULINARIUM_WEB=/web \
-    CULINARIUM_BIND=0.0.0.0:6070
-EXPOSE 6070
+    CULINARIUM_BIND=0.0.0.0:4040
+EXPOSE 4040
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 CMD ["/culinarium-server", "healthcheck"]
 ENTRYPOINT ["/culinarium-server"]

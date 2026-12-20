@@ -21,6 +21,10 @@
 
 > The app is still in testing.
 
+<p align="center"><img src="docs/screenshots/app-en.png" width="760" alt="App: meal plan, recipe and cooking mode"></p>
+
+<p align="center"><img src="docs/screenshots/web-en.png" width="760" alt="The server's web interface"><br><sub>Top: the app (meal plan, recipe, cooking mode). Bottom: the server's web interface.</sub></p>
+
 ## Features
 
 - **Works without a server:** creating, searching, cooking, planning and shopping all
@@ -75,8 +79,8 @@ Requires DSM 7.2 or later with **Container Manager**.
 3. **Create the project:** Container Manager → Project → Create. Choose
    `docker/codex-culinarium` as the path, "Create docker-compose.yml" as the source and paste
    the contents of [`docker-compose.yml`](docker-compose.yml).
-4. **Start:** `http://<NAS-IP>:6070/api/v1/system` then shows the version.
-5. **Set up:** open `http://<NAS-IP>:6070` in a browser, or enter that address in the app
+4. **Start:** `http://<NAS-IP>:4040/api/v1/system` then shows the version.
+5. **Set up:** open `http://<NAS-IP>:4040` in a browser, or enter that address in the app
    under More → "Connect to server", and create the first user (administrator).
 
 ### Other systems with Docker
@@ -93,7 +97,7 @@ everyone under Server → GoodsList.
 
 ### Security and backup
 
-- Do **not** expose port 6070 directly to the internet. Use a VPN on the road, or a
+- Do **not** expose port 4040 directly to the internet. Use a VPN on the road, or a
   reverse proxy with HTTPS.
 - The container runs without root, with a read-only file system and no extra privileges.
 - **Login protection:** after 10 failed attempts within 15 minutes the sender is blocked
@@ -146,9 +150,9 @@ cargo test
 CULINARIUM_WEB=../app/build/web cargo run --release
 ```
 
-The server then runs on `http://localhost:6070`, with its data in `server/data`.
+The server then runs on `http://localhost:4040`, with its data in `server/data`.
 Environment variables: `CULINARIUM_DATA` (data folder), `CULINARIUM_BIND` (address and
-port, default `0.0.0.0:6070`), `CULINARIUM_TRUSTED_PROXIES`, `CULINARIUM_NETWORK` (see
+port, default `0.0.0.0:4040`), `CULINARIUM_TRUSTED_PROXIES`, `CULINARIUM_NETWORK` (see
 security) and `CULINARIUM_WEB` (web interface folder, default `web`).
 
 Android app (APK): `cd app && flutter build apk --release`.
@@ -156,7 +160,7 @@ Android app (APK): `cd app && flutter build apk --release`.
 App tests, including sync between two devices against a freshly started server:
 
 ```
-CULINARIUM_TEST_URL=http://127.0.0.1:6070 flutter test
+CULINARIUM_TEST_URL=http://127.0.0.1:4040 flutter test
 ```
 
 ## Purpose

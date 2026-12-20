@@ -83,6 +83,8 @@ pub async fn fetch(
     state: &AppState,
     raw: &str,
     max: usize,
+    accept: &str,
+    referer: Option<&str>,
 ) -> ApiResult<(url::Url, Vec<u8>, String)> {
     let mut url = url::Url::parse(raw.trim()).map_err(|_| fail("invalid_url"))?;
     for _ in 0..=MAX_REDIRECTS {
@@ -93,23 +95,17 @@ pub async fn fetch(
             .timeout(Duration::from_secs(20))
             .connect_timeout(Duration::from_secs(8))
             .resolve_to_addrs(&host, &addrs)
-            .user_agent(concat!(
-                "Mozilla/5.0 (compatible; Codex Culinarium/",
-                env!("CARGO_PKG_VERSION"),
-                ")"
-            ))
+            .user_agent(BROWSER_AGENT)
             .build()
             .map_err(|_| ApiError::INTERNAL)?;
-        let res = client
+        let mut req = client
             .get(url.clone())
-            .header(
-                "Accept",
-                "text/html,application/xhtml+xml,image/*;q=0.9,*/*;q=0.5",
-            )
-            .header("Accept-Language", "de,en;q=0.8")
-            .send()
-            .await
-            .map_err(|_| fail("unreachable"))?;
+            .header("Accept", accept)
+            .header("Accept-Language", "de,en;q=0.8");
+        if let Some(r) = referer {
+            req = req.header("Referer", r);
+        }
+        let res = req.send().await.map_err(|_| fail("unreachable"))?;
         if res.status().is_redirection() {
             let next = res
                 .headers()
@@ -155,23 +151,46 @@ pub struct Draft {
     pub complete: bool,
 }
 
+/// Manche Seiten liefern Bilder nur an Browser aus.
+const BROWSER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+const ACCEPT_PAGE: &str = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8";
+/// Ohne AVIF: das kann der Server nicht lesen, und Bildserver liefern es sonst bevorzugt.
+const ACCEPT_IMAGE: &str = "image/jpeg,image/png,image/webp,image/gif;q=0.9,*/*;q=0.5";
+
 pub async fn from_url(state: &AppState, raw: &str) -> ApiResult<Draft> {
-    let (url, body, ctype) = fetch(state, raw, MAX_PAGE).await?;
+    let (url, body, ctype) = fetch(state, raw, MAX_PAGE, ACCEPT_PAGE, None).await?;
     if !(ctype.is_empty() || ctype.contains("html") || ctype.contains("xml")) {
         return Err(fail("not_a_page"));
     }
     let html = String::from_utf8_lossy(&body);
     let mut recipe = parse_html(&html, &url).ok_or_else(|| fail("no_recipe_found"))?;
-    // Foto übernehmen; klappt das nicht, bleibt das Rezept eben ohne
-    if let Some(img) = recipe.image_url.take()
-        && let Ok(abs) = url.join(&img)
-    {
-        match fetch(state, abs.as_str(), crate::images::MAX_UPLOAD).await {
-            Ok((_, bytes, _)) => match crate::images::store(&state.cfg.images_dir(), bytes).await {
-                Ok(name) => recipe.image = Some(name),
-                Err(e) => tracing::info!("Import: Foto nicht lesbar ({})", e.code),
-            },
-            Err(e) => tracing::info!("Import: Foto nicht ladbar ({})", e.code),
+    // Foto übernehmen: erst das Rezeptbild, dann das Vorschaubild der Seite.
+    // Klappt keins, bleibt das Rezept eben ohne.
+    let mut candidates: Vec<String> = recipe.image_url.take().into_iter().collect();
+    candidates.extend(meta(&html, "og:image").filter(|o| !candidates.contains(o)));
+    for img in candidates {
+        let Ok(abs) = url.join(&img) else { continue };
+        let bytes = match fetch(
+            state,
+            abs.as_str(),
+            crate::images::MAX_UPLOAD,
+            ACCEPT_IMAGE,
+            Some(url.as_str()),
+        )
+        .await
+        {
+            Ok((_, bytes, _)) => bytes,
+            Err(e) => {
+                tracing::info!("Import: Foto nicht ladbar ({})", e.code);
+                continue;
+            }
+        };
+        match crate::images::store(&state.cfg.images_dir(), bytes).await {
+            Ok(name) => {
+                recipe.image = Some(name);
+                break;
+            }
+            Err(e) => tracing::info!("Import: Foto nicht lesbar ({})", e.code),
         }
     }
     let complete = !recipe.ingredients.is_empty() && !recipe.steps.is_empty();
@@ -586,7 +605,7 @@ mod tests {
     #[tokio::test]
     async fn refuses_internal_urls() {
         for u in [
-            "http://127.0.0.1:6070/",
+            "http://127.0.0.1:4040/",
             "http://localhost/",
             "file:///etc/passwd",
             "http://user:pw@example.org/",

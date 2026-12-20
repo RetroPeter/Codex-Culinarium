@@ -85,7 +85,7 @@ class _LoginPageState extends State<LoginPage> {
             style: TextStyle(color: p.muted),
           ),
           const SizedBox(height: 16),
-          _field(_server, l.serverAddress, hint: '192.168.178.30:6070', type: TextInputType.url, onDone: _connect),
+          _field(_server, l.serverAddress, hint: '192.168.178.30:4040', type: TextInputType.url, onDone: _connect),
           const SizedBox(height: 16),
           _button(l.connect, _connect),
           if (!widget.pushed) ...[

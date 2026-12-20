@@ -4,7 +4,7 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    /// Adresse und Port, z. B. "0.0.0.0:6070"
+    /// Adresse und Port, z. B. "0.0.0.0:4040"
     pub bind: String,
     /// Ordner für Datenbank, Rezeptfotos und Sicherungen
     #[serde(skip)]
@@ -22,7 +22,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            bind: "0.0.0.0:6070".into(),
+            bind: "0.0.0.0:4040".into(),
             data_dir: PathBuf::from("data"),
             web_dir: PathBuf::from("web"),
             trusted_proxies: String::new(),
