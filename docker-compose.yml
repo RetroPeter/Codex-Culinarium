@@ -1,0 +1,30 @@
+# Codex Culinarium Server – für Synology Container Manager (Projekt) oder docker compose.
+# Vor dem ersten Start: Ordner "data" neben dieser Datei anlegen (z. B. in der File Station).
+
+services:
+  codex-culinarium:
+    image: ghcr.io/retropeter/codex-culinarium:latest
+    container_name: codex-culinarium
+    restart: unless-stopped
+    # Benutzer-ID und Gruppen-ID deines NAS-Benutzers (siehe Anleitung in der README).
+    user: "1026:100"
+    ports:
+      - "6070:6070"
+    volumes:
+      # Datenbank, Rezeptfotos und Sicherungen
+      - ./data:/data
+    environment:
+      - TZ=Europe/Berlin
+      # Läuft der Zugriff über den Reverse-Proxy der Synology (HTTPS), diese Zeile aktivieren:
+      # Dann zählen Anmeldesperre und Protokoll die echte Adresse statt die des Proxys.
+      # - CULINARIUM_TRUSTED_PROXIES=172.16.0.0/12
+      # Nur Geräte aus dem Heimnetz oder per VPN zulassen:
+      # - CULINARIUM_NETWORK=lan
+    # Härtung: Dateisystem nur lesbar, keine Sonderrechte.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

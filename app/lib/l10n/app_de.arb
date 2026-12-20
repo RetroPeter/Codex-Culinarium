@@ -1,0 +1,595 @@
+{
+  "@@locale": "de",
+  "decimal": ",",
+  "tabRecipes": "Rezepte",
+  "tabPlan": "Plan",
+  "tabShopping": "Einkauf",
+  "tabMore": "Mehr",
+  "cancel": "Abbrechen",
+  "save": "Speichern",
+  "delete": "Löschen",
+  "edit": "Bearbeiten",
+  "add": "Hinzufügen",
+  "apply": "Übernehmen",
+  "remove": "Entfernen",
+  "rename": "Umbenennen",
+  "retry": "Erneut versuchen",
+  "reload": "Neu laden",
+  "close": "Schließen",
+  "start": "Starten",
+  "back": "Zurück",
+  "next": "Weiter",
+  "done": "Fertig",
+  "today": "HEUTE",
+  "loadFailed": "Laden fehlgeschlagen",
+  "serverIntro": "Gib die Adresse deines Codex Culinarium-Servers ein.",
+  "serverAddress": "Serveradresse",
+  "connect": "Verbinden",
+  "setupIntro": "Willkommen! Lege das erste Konto an. Es wird Administrator.",
+  "username": "Benutzername",
+  "displayName": "Anzeigename",
+  "password": "Passwort",
+  "passwordRepeat": "Passwort wiederholen",
+  "passwordsDiffer": "Die Passwörter stimmen nicht überein.",
+  "createAccount": "Konto anlegen",
+  "signIn": "Anmelden",
+  "signOut": "Abmelden",
+  "otherServer": "Anderer Server (jetzt: {url})",
+  "@otherServer": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "serverUnreachable": "Der Server ist gerade nicht erreichbar. Bist du im Heimnetz oder per VPN verbunden?",
+  "appearance": "Darstellung",
+  "appearanceSystem": "System",
+  "appearanceLight": "Hell",
+  "appearanceDark": "Dunkel",
+  "language": "Sprache",
+  "errNetwork": "Keine Verbindung zum Server.",
+  "errCredentials": "Benutzername oder Passwort falsch.",
+  "errTooMany": "Zu viele Fehlversuche. Bitte später erneut versuchen.",
+  "errPasswordShort": "Das Passwort braucht mindestens 8 Zeichen.",
+  "errWrongPassword": "Das bisherige Passwort stimmt nicht.",
+  "errPasswordDisabled": "Für dieses Konto ist das Ändern des Passworts gesperrt.",
+  "errExists": "Das gibt es schon.",
+  "errForbidden": "Dafür fehlt dir die Berechtigung.",
+  "errInvalidUrl": "Das ist keine gültige Adresse.",
+  "errAddressNotAllowed": "Adressen im Heimnetz kann der Import aus Sicherheitsgründen nicht abrufen.",
+  "errPageUnreachable": "Die Seite ließ sich nicht laden.",
+  "errNoRecipe": "Auf dieser Seite wurde kein Rezept gefunden.",
+  "errTooLarge": "Die Datei ist zu groß.",
+  "errInvalidImage": "Das Bild ließ sich nicht lesen.",
+  "errInvalidFile": "Die Datei ist keine Rezeptsicherung.",
+  "errGoodslistMissing": "GoodsList ist noch nicht eingerichtet.",
+  "errGoodslistUnreachable": "GoodsList ist nicht erreichbar.",
+  "errGoodslistList": "Die GoodsList-Liste wurde nicht gefunden. Stimmt der Listencode?",
+  "errGoodslistBusy": "GoodsList ist gerade ausgelastet. Bitte gleich noch einmal.",
+  "errSelf": "Das geht beim eigenen Konto nicht.",
+  "errName": "Der Name ist ungültig.",
+  "errNameMissing": "Bitte einen Namen eingeben.",
+  "errServings": "Bitte eine gültige Portionenzahl eingeben.",
+  "errAmount": "„{text}“ ist keine gültige Menge.",
+  "@errAmount": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "errUnknown": "Unerwarteter Fehler ({code}).",
+  "@errUnknown": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "searchHint": "Rezept oder Zutat suchen",
+  "filterAll": "Alle",
+  "filterFavorites": "Favoriten",
+  "filterWant": "Will ich kochen",
+  "tags": "Schlagwörter",
+  "showGrid": "Als Raster zeigen",
+  "showList": "Als Liste zeigen",
+  "uncategorized": "Ohne Kategorie",
+  "noRecipesYet": "Noch keine Rezepte",
+  "noRecipesYetHint": "Lege dein erstes Rezept an oder hole eins aus einem Link.",
+  "addRecipe": "Rezept hinzufügen",
+  "nothingFound": "Nichts gefunden",
+  "newRecipe": "Neues Rezept",
+  "newRecipeHint": "Selbst eintippen",
+  "importFromLink": "Aus Link importieren",
+  "importFromLinkHint": "Rezeptseite aus dem Internet übernehmen",
+  "minutesShort": "Min.",
+  "hoursShort": "Std.",
+  "servingsShort": "Port.",
+  "servings": "Portionen",
+  "ingredients": "Zutaten",
+  "preparation": "Zubereitung",
+  "shop": "Einkaufen",
+  "cook": "Kochen",
+  "prep": "Vorbereitung",
+  "cookTime": "Kochen",
+  "cookedTimes": "{count, plural, =1{1-mal gekocht} other{{count}-mal gekocht}}",
+  "@cookedTimes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "addToPlan": "In den Wochenplan",
+  "markWant": "Will ich kochen",
+  "unmarkWant": "Nicht mehr „Will ich kochen“",
+  "markCooked": "Als gekocht markieren",
+  "markedCooked": "Als gekocht markiert",
+  "rate": "Bewerten",
+  "noRating": "Keine Bewertung",
+  "deleteRecipeQ": "„{name}“ löschen?",
+  "@deleteRecipeQ": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteRecipeText": "Das Rezept verschwindet für alle Benutzer und aus dem Wochenplan.",
+  "noIngredients": "Keine Zutaten eingetragen.",
+  "noSteps": "Keine Arbeitsschritte eingetragen.",
+  "notes": "Notizen",
+  "sourceFrom": "Quelle: {name}",
+  "@sourceFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addedBy": "Eingetragen von {name}",
+  "@addedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "stepOf": "Schritt {n} von {total}",
+  "@stepOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "newTimer": "Neuer Timer",
+  "minutesHint": "Minuten, z. B. 12",
+  "timerLabel": "{minutes} Min.",
+  "@timerLabel": {
+    "placeholders": {
+      "minutes": {
+        "type": "String"
+      }
+    }
+  },
+  "stepTimerLabel": "Schritt {n}",
+  "@stepTimerLabel": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "startTimer": "Timer {time} starten",
+  "@startTimer": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "timerDone": "Timer „{label}“ ist abgelaufen.",
+  "@timerDone": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "timerFinished": "Fertig!",
+  "cookDoneTitle": "Guten Appetit!",
+  "cookDoneText": "Soll das Rezept als gekocht markiert werden?",
+  "uncheckedHint": "Nicht angehakt = schon zu Hause",
+  "goodslistTarget": "Liste in GoodsList",
+  "goodslistUnnamed": "Liste ohne Namen",
+  "goodslistNotSet": "Noch nicht eingerichtet",
+  "sendToGoodslist": "{count, plural, =0{Nichts ausgewählt} =1{1 Zutat an GoodsList} other{{count} Zutaten an GoodsList}}",
+  "@sendToGoodslist": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sent": "{count, plural, =1{1 Zutat auf die Liste gesetzt} other{{count} Zutaten auf die Liste gesetzt}}",
+  "@sent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sentWithSkipped": "{added} neu auf der Liste, {skipped} standen schon drauf",
+  "@sentWithSkipped": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "thisWeek": "Diese Woche",
+  "nextWeek": "Nächste Woche",
+  "recipesCount": "{count, plural, =0{Keine Rezepte} =1{1 Rezept} other{{count} Rezepte}}",
+  "@recipesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "weekRange": "KW {week} · {from} bis {to}",
+  "@weekRange": {
+    "placeholders": {
+      "week": {
+        "type": "int"
+      },
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "nothingToBuy": "Nichts einzukaufen",
+  "nothingToBuyWant": "Markiere Rezepte mit „Will ich kochen“, dann erscheinen ihre Zutaten hier.",
+  "nothingToBuyPlan": "Für diese Woche ist noch nichts geplant.",
+  "mealBreakfast": "Frühstück",
+  "mealLunch": "Mittag",
+  "mealDinner": "Abend",
+  "mealSnack": "Zwischendurch",
+  "openRecipe": "Rezept öffnen",
+  "moveToDay": "Auf anderen Tag legen",
+  "changeServings": "Portionen ändern",
+  "removeFromPlan": "Aus dem Plan nehmen",
+  "weekFull": "Alle Abende dieser Woche sind schon geplant.",
+  "autofill": "Woche füllen",
+  "autofillTitle": "Woche automatisch füllen?",
+  "autofillText": "{count, plural, =1{Ein freier Abend bekommt ein Rezept.} other{{count} freie Abende bekommen ein Rezept.}} Zuerst „Will ich kochen“, dann Favoriten.",
+  "@autofillText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previousWeek": "Vorige Woche",
+  "nextWeekTip": "Nächste Woche",
+  "weekShort": "KW {week}",
+  "@weekShort": {
+    "placeholders": {
+      "week": {
+        "type": "int"
+      }
+    }
+  },
+  "addRecipeOrNote": "Rezept oder Notiz",
+  "searchRecipe": "Rezept suchen",
+  "addNote": "Notiz eintragen",
+  "addNoteHint": "z. B. „Reste vom Vortag“ oder „Essen gehen“",
+  "addedToPlan": "Für {day} eingeplant",
+  "@addedToPlan": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "editRecipe": "Rezept bearbeiten",
+  "takePhoto": "Foto aufnehmen",
+  "choosePhoto": "Foto auswählen",
+  "removePhoto": "Foto entfernen",
+  "addPhoto": "Foto hinzufügen",
+  "changePhoto": "Foto ändern",
+  "recipeName": "Name des Rezepts",
+  "description": "Kurzbeschreibung",
+  "category": "Kategorie",
+  "noCategory": "Ohne Kategorie",
+  "newCategory": "Neue Kategorie",
+  "servingsUnit": "Einheit",
+  "servingsUnitHint": "Portionen, Stück, Blech …",
+  "addIngredient": "Zutat",
+  "addGroup": "Gruppe",
+  "addGroupHint": "z. B. „Für den Teig“",
+  "pasteIngredients": "Als Text einfügen",
+  "pasteIngredientsHint": "Eine Zutat je Zeile, z. B.\n250 g Mehl\n1 Prise Salz\n\nZeilen mit Doppelpunkt am Ende werden zur Gruppe.",
+  "addStep": "Schritt",
+  "addTagHint": "Schlagwort eingeben und Eingabe drücken",
+  "notesHint": "Tipps, Abwandlungen, was beim letzten Mal anders war …",
+  "sourceUrl": "Quelle (Link)",
+  "group": "Gruppe",
+  "amount": "Menge",
+  "unit": "Einheit",
+  "ingredient": "Zutat",
+  "ingredientNote": "Hinweis, z. B. „fein gehackt“",
+  "stepHint": "Was ist zu tun?",
+  "timerMinutes": "Timer (Min.)",
+  "discardTitle": "Änderungen verwerfen?",
+  "discardText": "Das Rezept ist noch nicht gespeichert.",
+  "discard": "Verwerfen",
+  "importExplain": "Füge den Link einer Rezeptseite ein. Der Server liest Zutaten, Schritte und Foto aus; du prüfst alles vor dem Speichern.",
+  "importButton": "Rezept holen",
+  "importIncomplete": "Nicht alles gefunden – bitte Zutaten und Schritte prüfen.",
+  "recipeSaved": "Rezept gespeichert",
+  "groupPersonal": "Persönlich",
+  "groupRecipes": "Rezepte",
+  "groupServer": "Server",
+  "groupAbout": "Über",
+  "signedInAs": "{user} · {server}",
+  "@signedInAs": {
+    "placeholders": {
+      "user": {
+        "type": "String"
+      },
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "showMealplan": "Wochenplan",
+  "showMealplanHint": "Reiter „Plan“ und Wocheneinkauf anzeigen",
+  "keepScreenOn": "Bildschirm beim Kochen anlassen",
+  "keepScreenOnHint": "Im Kochmodus geht das Display nicht aus",
+  "changePassword": "Passwort ändern",
+  "currentPassword": "Bisheriges Passwort",
+  "newPassword": "Neues Passwort",
+  "passwordChanged": "Passwort geändert. Andere Geräte müssen sich neu anmelden.",
+  "manageCategories": "Kategorien",
+  "manageTags": "Schlagwörter",
+  "exportImport": "Sichern und einlesen",
+  "exportImportHint": "Alle Rezepte als Datei",
+  "goodslistServer": "GoodsList",
+  "goodslistServerHint": "Server und gemeinsame Einkaufsliste",
+  "users": "Benutzer",
+  "backups": "Sicherungen",
+  "about": "Über Codex Culinarium",
+  "signOutQ": "Wirklich abmelden?",
+  "changeServer": "Server wechseln",
+  "changeServerQ": "Server wechseln?",
+  "changeServerText": "Du wirst abgemeldet und kannst eine andere Serveradresse eingeben.",
+  "listCode": "Listen-ID",
+  "listCodeHint": "ID aus GoodsList („Liste teilen“)",
+  "goodslistAdminExplain": "Codex Culinarium schickt Zutaten an deinen GoodsList-Server. Trage dessen Adresse ein (mit /api, falls GoodsList dort läuft) und den Code der Liste, die alle gemeinsam nutzen. Jeder Benutzer kann zusätzlich eine eigene Liste eintragen.",
+  "goodslistUrl": "Adresse des GoodsList-Servers",
+  "sharedListCode": "Code der gemeinsamen Liste",
+  "secretStored": "Gespeichert – leer lassen, um ihn zu behalten",
+  "saveAndTest": "Speichern und testen",
+  "goodslistOk": "Verbunden mit der Liste „{name}“.",
+  "@goodslistOk": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "categoriesExplain": "Reihenfolge per Griff rechts verschieben; so erscheinen die Kategorien in der Rezeptliste. Gelöschte Kategorien nehmen ihre Rezepte nicht mit.",
+  "deleteCategoryQ": "Kategorie „{name}“ löschen?",
+  "@deleteCategoryQ": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteCategoryText": "Die Rezepte bleiben erhalten, nur ohne Kategorie.",
+  "tagsExplain": "Umbenennen auf einen vorhandenen Namen führt beide Schlagwörter zusammen.",
+  "noTags": "Noch keine Schlagwörter.",
+  "deleteTagQ": "Schlagwort „{name}“ löschen?",
+  "@deleteTagQ": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "exportExplain": "Speichert alle Rezepte in einer Datei, auf Wunsch mit Fotos. Damit kannst du sie aufheben oder auf einen anderen Codex Culinarium-Server übertragen.",
+  "exportWithPhotos": "Mit Fotos",
+  "exportButton": "Rezepte sichern",
+  "exportDone": "Datei gespeichert",
+  "importFileExplain": "Liest eine Sicherung von Codex Culinarium oder eine JSON-Datei mit schema.org-Rezepten ein. Rezepte, deren Name es schon gibt, werden übersprungen.",
+  "importFileButton": "Datei einlesen",
+  "importDone": "{imported} eingelesen, {skipped} übersprungen",
+  "@importDone": {
+    "placeholders": {
+      "imported": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "newUser": "Neuer Benutzer",
+  "newPasswordOptional": "Neues Passwort (leer = unverändert)",
+  "rightEdit": "Darf Rezepte anlegen und ändern",
+  "rightEditShort": "Bearbeiten",
+  "rightPassword": "Darf eigenes Passwort ändern",
+  "rightAdmin": "Administrator",
+  "rightReadOnly": "Nur lesen",
+  "deleteUserQ": "Benutzer „{name}“ löschen?",
+  "@deleteUserQ": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "backupsExplain": "Der Server sichert die Datenbank jede Nacht und kurz nach Änderungen; je Art bleiben die letzten sieben. Zurückgespielt wird beim nächsten Neustart des Containers. Fotos liegen im Datenordner und sind darin enthalten, wenn du den ganzen Datenordner sicherst.",
+  "backupNow": "Jetzt sichern",
+  "restorePending": "Eine Sicherung wird beim nächsten Neustart zurückgespielt.",
+  "restore": "Zurückspielen",
+  "restoreQ": "Sicherung zurückspielen?",
+  "restoreText": "Beim nächsten Neustart des Servers ersetzt sie den jetzigen Stand. Der jetzige Stand wird vorher selbst gesichert.",
+  "backupNightly": "Nächtlich",
+  "backupChange": "Nach Änderung",
+  "backupManual": "Von Hand",
+  "backupBeforeRestore": "Vor dem Zurückspielen",
+  "appVersion": "App {version}",
+  "@appVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverVersion": "Server {version}",
+  "@serverVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "licenses": "Lizenzen",
+  "aboutCoffee": "Wenn du das Projekt unterstützen willst, freue ich mich über einen Kaffee. Codex Culinarium bleibt kostenlos und freie Software.",
+  "aboutLicence": "Freie Software unter der GNU Affero General Public License, Version 3.",
+  "aboutSource": "Quellcode",
+  "aboutReport": "Problem melden",
+  "aboutNotesTitle": "Zweckbestimmung und Hinweise",
+  "aboutNote1Title": "1. Wofür Codex Culinarium gedacht ist.",
+  "aboutNote1Text": "Deine eigenen Rezepte auf deinem eigenen Server – zum Sammeln, Planen, Einkaufen und Kochen in der App und im Browser.",
+  "aboutNote2Title": "2. Rezepte aus dem Internet.",
+  "aboutNote2Text": "Der Import übernimmt Rezepte nur für deinen privaten Gebrauch. Rechte an Texten und Fotos bleiben bei ihren Urhebern.",
+  "aboutNote3Title": "3. Betrieb.",
+  "aboutNote3Text": "Gedacht für das Heimnetz oder den Zugriff per VPN. Wer den Server direkt aus dem Internet erreichbar macht, ist selbst für Absicherung und Updates verantwortlich.",
+  "aboutNote4Title": "4. Daten sichern.",
+  "aboutNote4Text": "Den Datenordner des Servers (Datenbank, Fotos, Sicherungen) regelmäßig zusätzlich auf einem anderen Datenträger sichern.",
+  "aboutNote5Title": "5. Open Source.",
+  "aboutNote5Text": "Kostenlos und außerhalb einer Geschäftstätigkeit bereitgestellt; der Quellcode ist öffentlich.",
+  "aboutNote6Title": "6. Kontakt.",
+  "aboutNote6Text": "Fehler und Sicherheitslücken bitte über „Problem melden“ auf GitHub melden.",
+  "privacyTitle": "Datenschutz",
+  "privacy1": "Die App spricht nur mit deinem eigenen Server. Sie enthält keine Werbung, keine Nutzungsanalyse und keine Absturzberichte.",
+  "privacy2": "Auf dem Gerät speichert sie deine Anmeldung und deine Einstellungen.",
+  "privacy3": "Der Server sendet nur auf deine ausdrückliche Aktion etwas nach außen: Der Import ruft die angegebene Rezeptseite und ihr Foto ab, „Einkaufen“ schickt die gewählten Zutaten an den eingestellten GoodsList-Server.",
+  "privacy4": "Bei jeder Anmeldung und jedem Fehlversuch schreibt der Server Benutzername und IP-Adresse in sein Protokoll. Die Einträge bleiben so lange, wie Docker das Container-Protokoll aufbewahrt.",
+  "errConflict": "Das Rezept wurde inzwischen woanders geändert.",
+  "conflictsBanner": "{count, plural, =1{1 Rezept wurde hier und am Server geändert – bitte klären} other{{count} Rezepte wurden hier und am Server geändert – bitte klären}}",
+  "@conflictsBanner": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "conflictsTitle": "Unterschiedliche Fassungen",
+  "conflictsExplain": "Diese Rezepte wurden auf diesem Gerät und gleichzeitig woanders geändert. Wähle je Rezept, welche Fassung gilt. Die andere wird verworfen.",
+  "noConflicts": "Alles abgeglichen",
+  "versionMine": "Auf diesem Gerät",
+  "versionServer": "Auf dem Server",
+  "versionDeleted": "Gelöscht",
+  "changedAt": "Geändert",
+  "stepsCount": "{count, plural, =1{1 Schritt} other{{count} Schritte}}",
+  "@stepsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "keepMine": "Diese behalten",
+  "takeServer": "Server übernehmen",
+  "keepDeleted": "Gelöscht lassen",
+  "takeDeleted": "Auch hier löschen",
+  "recipeGone": "Dieses Rezept gibt es nicht mehr.",
+  "groupSync": "Abgleich",
+  "syncRunning": "Gleiche ab …",
+  "syncDone": "Abgeglichen",
+  "syncOffline": "Server nicht erreichbar – Änderungen werden später abgeglichen",
+  "syncError": "Abgleich fehlgeschlagen ({code})",
+  "@syncError": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "syncNow": "Jetzt abgleichen",
+  "lastSync": "Zuletzt um {time}",
+  "@lastSync": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "markFavorite": "Als Favorit markieren",
+  "unmarkFavorite": "Kein Favorit mehr",
+  "source": "Quelle",
+  "printRecipe": "Drucken",
+  "otherDate": "Anderes Datum …",
+  "useAsCover": "Als Titelbild verwenden",
+  "addMorePhotos": "Weitere Fotos hinzufügen",
+  "photoOf": "Foto {index} von {count}",
+  "@photoOf": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importNoPhoto": "Foto konnte nicht geladen werden ({reason}).",
+  "@importNoPhoto": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "noServer": "Ohne Server",
+  "noServerHint": "Alles liegt auf diesem Gerät. Mit einem Server gleichst du mit anderen Geräten ab.",
+  "connectServer": "Verbinden",
+  "orWithoutServer": "Kein Server? Kein Problem.",
+  "useWithoutServer": "Ohne Server nutzen",
+  "signOutHint": "Die Rezepte bleiben auf diesem Gerät.",
+  "goodslist": "GoodsList",
+  "goodslistAuthor": "Name in der Liste",
+  "goodslistExplain": "Codex Culinarium schreibt Zutaten direkt in deine GoodsList-Liste. Trag die Adresse deines GoodsList-Servers ein (IP und Port reichen, z. B. 192.168.178.30:8080) und die Listen-ID. Den Namen, unter dem die Zutaten in der Liste stehen, kannst du ändern. Ist GoodsList gerade nicht erreichbar, merkt sich die App die Zutaten und schickt sie nach.",
+  "shoppingQueued": "{count, plural, =1{GoodsList nicht erreichbar – 1 Zutat wird nachgesendet} other{GoodsList nicht erreichbar – {count} Zutaten werden nachgesendet}}",
+  "@shoppingQueued": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shoppingPending": "{count, plural, =1{1 Zutat wartet auf GoodsList.} other{{count} Zutaten warten auf GoodsList.}}",
+  "@shoppingPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
+}

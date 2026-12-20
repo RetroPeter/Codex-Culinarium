@@ -1,0 +1,13 @@
+.git
+.github
+docs
+**/target
+app/build
+app/.dart_tool
+app/android
+app/ios
+# Nur die Datenordner des Servers, nicht app/lib/data
+data
+server/data
+**/*.db
+**/*.db-*

@@ -1,0 +1,134 @@
+name: iOS-Store
+
+# Signierte IPA für den App Store; läuft nur von Hand („Run workflow“).
+# Wahlweise direkt zu TestFlight hochladen, die IPA liegt immer auch als Download bereit.
+# Build-Nummer = Laufnummer dieses Workflows.
+on:
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Direkt zu TestFlight hochladen"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - name: Secrets prüfen
+        env:
+          APPLE_DIST_CERT_P12_BASE64: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 }}
+          APPLE_DIST_CERT_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+          APPSTORE_API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=0
+          for name in APPLE_DIST_CERT_P12_BASE64 APPLE_DIST_CERT_PASSWORD APPSTORE_API_KEY_P8 APPSTORE_KEY_ID APPSTORE_ISSUER_ID APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then echo "::error::Secret $name fehlt oder ist leer"; missing=1; fi
+          done
+          exit $missing
+      - run: flutter pub get
+      - name: Zertifikat vorbereiten
+        env:
+          P12_BASE64: ${{ secrets.APPLE_DIST_CERT_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+        run: |
+          # Der Schlüsselbund liest nur .p12 mit 3DES/SHA1; neuere OpenSSL-Exporte daher umpacken
+          OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+          "$OPENSSL" version
+          echo "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/in.p12"
+          echo "Größe der .p12: $(wc -c < "$RUNNER_TEMP/in.p12") Bytes"
+          read_p12() { "$OPENSSL" pkcs12 $1 -in "$RUNNER_TEMP/in.p12" -passin "$2" -nodes -out "$RUNNER_TEMP/dist.pem" 2> "$RUNNER_TEMP/err.txt"; }
+          if read_p12 "" env:P12_PASSWORD || read_p12 -legacy env:P12_PASSWORD; then
+            :
+          elif export TRIMMED="$(printf '%s' "$P12_PASSWORD" | tr -d '\r\n')" && [ "$TRIMMED" != "$P12_PASSWORD" ] \
+            && { read_p12 "" env:TRIMMED || read_p12 -legacy env:TRIMMED; }; then
+            echo "::warning::APPLE_DIST_CERT_PASSWORD enthält einen Zeilenumbruch; ohne ihn passt es"
+          elif read_p12 "" pass: || read_p12 -legacy pass:; then
+            # .p12 ohne Passwort exportiert: mit dem Secret-Passwort neu verpacken
+            echo "::warning::Die .p12 hat kein Passwort; sie wird mit APPLE_DIST_CERT_PASSWORD neu verpackt"
+          else
+            cat "$RUNNER_TEMP/err.txt"
+            echo "::error::APPLE_DIST_CERT_PASSWORD passt nicht zur .p12 in APPLE_DIST_CERT_P12_BASE64"; exit 1
+          fi
+          "$OPENSSL" pkcs12 -export -in "$RUNNER_TEMP/dist.pem" -out "$RUNNER_TEMP/dist.p12" -passout env:P12_PASSWORD \
+            -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1
+          rm -f "$RUNNER_TEMP/in.p12" "$RUNNER_TEMP/dist.pem" "$RUNNER_TEMP/err.txt"
+      - uses: apple-actions/import-codesign-certs@v7
+        with:
+          p12-filepath: ${{ runner.temp }}/dist.p12
+          p12-password: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+      - id: profile
+        uses: apple-actions/download-provisioning-profiles@v7
+        with:
+          bundle-id: de.retropeter.codexculinarium
+          profile-type: IOS_APP_STORE
+          issuer-id: ${{ secrets.APPSTORE_ISSUER_ID }}
+          api-key-id: ${{ secrets.APPSTORE_KEY_ID }}
+          api-private-key: ${{ secrets.APPSTORE_API_KEY_P8 }}
+      - name: Signatur einstellen
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE: ${{ fromJSON(steps.profile.outputs.profiles)[0].name }}
+        run: |
+          # Nur hier im Lauf: lokal bleibt die automatische Signatur
+          cat >> ios/Flutter/Release.xcconfig <<EOF
+          CODE_SIGN_STYLE=Manual
+          DEVELOPMENT_TEAM=$TEAM_ID
+          CODE_SIGN_IDENTITY=Apple Distribution
+          CODE_SIGN_IDENTITY[sdk=iphoneos*]=Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER=$PROFILE
+          EOF
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>de.retropeter.codexculinarium</key><string>$PROFILE</string>
+            </dict>
+            <key>uploadSymbols</key><true/>
+          </dict>
+          </plist>
+          EOF
+      - name: IPA bauen
+        run: flutter build ipa --release --build-number=${{ github.run_number }} --export-options-plist="$RUNNER_TEMP/ExportOptions.plist"
+      - name: Benennen
+        id: name
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | sed -E 's/version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/')
+          IPA="Codex-Culinarium-$VERSION-${{ github.run_number }}.ipa"
+          mv build/ios/ipa/*.ipa "$IPA"
+          echo "ipa=$IPA" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Codex-Culinarium-iOS-Store
+          path: app/Codex-Culinarium-*.ipa
+      - name: Zu TestFlight hochladen
+        if: inputs.testflight
+        uses: apple-actions/upload-testflight-build@v5
+        with:
+          app-path: app/${{ steps.name.outputs.ipa }}
+          issuer-id: ${{ secrets.APPSTORE_ISSUER_ID }}
+          api-key-id: ${{ secrets.APPSTORE_KEY_ID }}
+          api-private-key: ${{ secrets.APPSTORE_API_KEY_P8 }}

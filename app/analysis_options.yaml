@@ -1,0 +1,16 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    # Nur noch der Import von package:flutter/material.dart (seit Flutter 3.47
+    # abgekuendigt); der Umzug auf material_ui ist ein eigener Schritt.
+    deprecated_member_use: ignore
+  exclude:
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+linter:
+  rules:
+    curly_braces_in_flow_control_structures: false
+    unnecessary_brace_in_string_interps: false

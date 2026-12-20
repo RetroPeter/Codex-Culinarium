@@ -1,0 +1,51 @@
+name: codex_culinarium
+description: Codex Culinarium – App und Weboberfläche für den Codex Culinarium Server.
+publish_to: 'none'
+# Version (Major.Minor.Patch) + Build-Nummer
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.9.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
+  dio: ^5.7.0
+  shared_preferences: ^2.3.0
+  flutter_secure_storage: ^10.3.1
+  url_launcher: ^6.3.0
+  image_picker: ^1.1.2
+  file_picker: ^13.6.3
+  wakelock_plus: ^1.8.2
+  path_provider: ^2.1.6
+  package_info_plus: ^10.2.2
+  web: ^1.1.0
+  pdf: ^3.14.0
+  printing: ^6.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  generate: true
+  assets:
+    - assets/licenses/
+  fonts:
+    - family: Instrument Sans
+      fonts:
+        - asset: assets/fonts/InstrumentSans-400.ttf
+          weight: 400
+        - asset: assets/fonts/InstrumentSans-500.ttf
+          weight: 500
+        - asset: assets/fonts/InstrumentSans-600.ttf
+          weight: 600
+    - family: Fraunces
+      fonts:
+        - asset: assets/fonts/Fraunces-600.ttf
+          weight: 600

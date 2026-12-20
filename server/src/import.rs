@@ -1,0 +1,598 @@
+//! Rezept-Import aus einer Webseite: lädt die Seite sicher (keine internen Adressen) und liest
+//! die schema.org-Angaben (JSON-LD), die fast alle Rezeptseiten für Suchmaschinen mitliefern.
+
+use crate::error::{ApiError, ApiResult};
+use crate::netguard::Net;
+use crate::parse::{self, Ingredient};
+use crate::recipes::{RecipeInput, StepInput};
+use crate::state::AppState;
+use axum::http::StatusCode;
+use futures_util::StreamExt;
+use serde_json::Value;
+use std::net::{IpAddr, SocketAddr};
+use std::time::Duration;
+
+const MAX_PAGE: usize = 6 * 1024 * 1024;
+const MAX_REDIRECTS: usize = 5;
+
+/// Adressen, die der Import nie abrufen darf: Heimnetz, eigener Rechner, Sonderbereiche.
+fn blocked_nets() -> Vec<Net> {
+    let mut v = crate::netguard::private_nets();
+    v.extend(
+        [
+            "0.0.0.0/8",
+            "192.0.0.0/24",
+            "192.0.2.0/24",
+            "198.18.0.0/15",
+            "198.51.100.0/24",
+            "203.0.113.0/24",
+            "224.0.0.0/4",
+            "240.0.0.0/4",
+            "::/128",
+            "64:ff9b:1::/48",
+            "2001:db8::/32",
+            "ff00::/8",
+        ]
+        .into_iter()
+        .filter_map(Net::parse),
+    );
+    v
+}
+
+pub fn is_public(ip: IpAddr) -> bool {
+    !blocked_nets().iter().any(|n| n.contains(ip))
+}
+
+fn fail(code: &'static str) -> ApiError {
+    ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, code)
+}
+
+/// Prüft eine Adresse und löst sie zu öffentlichen IPs auf.
+async fn resolve(url: &url::Url, allow_private: bool) -> ApiResult<Vec<SocketAddr>> {
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err(fail("invalid_url"));
+    }
+    let host = url.host_str().ok_or_else(|| fail("invalid_url"))?;
+    let port = url
+        .port_or_known_default()
+        .ok_or_else(|| fail("invalid_url"))?;
+    let addrs: Vec<SocketAddr> = tokio::time::timeout(
+        Duration::from_secs(5),
+        tokio::net::lookup_host((host.trim_start_matches('[').trim_end_matches(']'), port)),
+    )
+    .await
+    .map_err(|_| fail("unreachable"))?
+    .map_err(|_| fail("unreachable"))?
+    .collect();
+    if addrs.is_empty() {
+        return Err(fail("unreachable"));
+    }
+    // Alle müssen öffentlich sein, sonst könnte eine zweite Auflösung ins Heimnetz zeigen
+    if !allow_private && addrs.iter().any(|a| !is_public(a.ip())) {
+        return Err(fail("address_not_allowed"));
+    }
+    Ok(addrs)
+}
+
+/// Lädt eine Adresse mit Größengrenze. Weiterleitungen werden einzeln geprüft, und jede
+/// Verbindung geht genau an die vorher geprüfte IP (kein Umweg über eine neue DNS-Antwort).
+pub async fn fetch(
+    state: &AppState,
+    raw: &str,
+    max: usize,
+) -> ApiResult<(url::Url, Vec<u8>, String)> {
+    let mut url = url::Url::parse(raw.trim()).map_err(|_| fail("invalid_url"))?;
+    for _ in 0..=MAX_REDIRECTS {
+        let addrs = resolve(&url, state.cfg.import_allow_private).await?;
+        let host = url.host_str().unwrap_or_default().to_owned();
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(20))
+            .connect_timeout(Duration::from_secs(8))
+            .resolve_to_addrs(&host, &addrs)
+            .user_agent(concat!(
+                "Mozilla/5.0 (compatible; Codex Culinarium/",
+                env!("CARGO_PKG_VERSION"),
+                ")"
+            ))
+            .build()
+            .map_err(|_| ApiError::INTERNAL)?;
+        let res = client
+            .get(url.clone())
+            .header(
+                "Accept",
+                "text/html,application/xhtml+xml,image/*;q=0.9,*/*;q=0.5",
+            )
+            .header("Accept-Language", "de,en;q=0.8")
+            .send()
+            .await
+            .map_err(|_| fail("unreachable"))?;
+        if res.status().is_redirection() {
+            let next = res
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|l| url.join(l).ok())
+                .ok_or_else(|| fail("unreachable"))?;
+            url = next;
+            continue;
+        }
+        if !res.status().is_success() {
+            return Err(fail("page_error"));
+        }
+        if res.content_length().is_some_and(|l| l > max as u64) {
+            return Err(fail("too_large"));
+        }
+        let ctype = res
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let mut body = Vec::new();
+        let mut stream = res.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|_| fail("unreachable"))?;
+            if body.len() + chunk.len() > max {
+                return Err(fail("too_large"));
+            }
+            body.extend_from_slice(&chunk);
+        }
+        return Ok((url, body, ctype));
+    }
+    Err(fail("unreachable"))
+}
+
+/// Entwurf aus dem Import; wird erst mit „Speichern“ zum Rezept.
+#[derive(serde::Serialize)]
+pub struct Draft {
+    #[serde(flatten)]
+    pub recipe: RecipeInput,
+    /// Fehlen Zutaten oder Schritte, war die Seite kein vollständiges Rezept
+    pub complete: bool,
+}
+
+pub async fn from_url(state: &AppState, raw: &str) -> ApiResult<Draft> {
+    let (url, body, ctype) = fetch(state, raw, MAX_PAGE).await?;
+    if !(ctype.is_empty() || ctype.contains("html") || ctype.contains("xml")) {
+        return Err(fail("not_a_page"));
+    }
+    let html = String::from_utf8_lossy(&body);
+    let mut recipe = parse_html(&html, &url).ok_or_else(|| fail("no_recipe_found"))?;
+    // Foto übernehmen; klappt das nicht, bleibt das Rezept eben ohne
+    if let Some(img) = recipe.image_url.take()
+        && let Ok(abs) = url.join(&img)
+    {
+        match fetch(state, abs.as_str(), crate::images::MAX_UPLOAD).await {
+            Ok((_, bytes, _)) => match crate::images::store(&state.cfg.images_dir(), bytes).await {
+                Ok(name) => recipe.image = Some(name),
+                Err(e) => tracing::info!("Import: Foto nicht lesbar ({})", e.code),
+            },
+            Err(e) => tracing::info!("Import: Foto nicht ladbar ({})", e.code),
+        }
+    }
+    let complete = !recipe.ingredients.is_empty() && !recipe.steps.is_empty();
+    Ok(Draft { recipe, complete })
+}
+
+/// Sucht in einer Seite das Rezept (JSON-LD). Ohne Rezeptangaben: nur Titel und Bild der Seite.
+pub fn parse_html(html: &str, url: &url::Url) -> Option<RecipeInput> {
+    let site = url
+        .host_str()
+        .map(|h| h.trim_start_matches("www.").to_owned());
+    for block in ld_json_blocks(html) {
+        let Ok(value) = serde_json::from_str::<Value>(block.trim()) else {
+            continue;
+        };
+        if let Some(r) = find_recipe(&value) {
+            let mut input = from_schema(r);
+            input.source_url = Some(url.to_string());
+            input.source_name = publisher(&value).or(site.clone());
+            return Some(input);
+        }
+    }
+    // Rückfall: Seitentitel und Vorschaubild
+    let title = meta(html, "og:title").or_else(|| title_tag(html))?;
+    Some(RecipeInput {
+        name: parse::clean(&title),
+        description: meta(html, "og:description")
+            .map(|d| parse::clean(&d))
+            .unwrap_or_default(),
+        image_url: meta(html, "og:image"),
+        source_url: Some(url.to_string()),
+        source_name: site,
+        ..RecipeInput::default()
+    })
+}
+
+/// Inhalte aller `<script type="application/ld+json">`-Blöcke
+fn ld_json_blocks(html: &str) -> Vec<&str> {
+    let lower = html.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut pos = 0;
+    while let Some(start) = lower[pos..].find("<script") {
+        let start = pos + start;
+        let Some(tag_end) = lower[start..].find('>').map(|e| start + e) else {
+            break;
+        };
+        let tag = &lower[start..tag_end];
+        let Some(close) = lower[tag_end..].find("</script").map(|e| tag_end + e) else {
+            break;
+        };
+        if tag.contains("ld+json") {
+            out.push(&html[tag_end + 1..close]);
+        }
+        pos = close + 8;
+    }
+    out
+}
+
+/// Ein schema.org-Rezept aus beliebigem JSON-LD (für den Datei-Import)
+pub fn schema_recipe(v: &Value) -> Option<RecipeInput> {
+    find_recipe(v).map(from_schema)
+}
+
+fn is_recipe(v: &Value) -> bool {
+    match v.get("@type") {
+        Some(Value::String(t)) => t.eq_ignore_ascii_case("recipe"),
+        Some(Value::Array(a)) => a
+            .iter()
+            .any(|t| t.as_str().is_some_and(|t| t.eq_ignore_ascii_case("recipe"))),
+        _ => false,
+    }
+}
+
+fn find_recipe(v: &Value) -> Option<&Value> {
+    match v {
+        Value::Object(map) => {
+            if is_recipe(v) {
+                return Some(v);
+            }
+            for key in [
+                "@graph",
+                "mainEntity",
+                "mainEntityOfPage",
+                "itemListElement",
+                "item",
+            ] {
+                if let Some(found) = map.get(key).and_then(find_recipe) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        Value::Array(items) => items.iter().find_map(find_recipe),
+        _ => None,
+    }
+}
+
+fn publisher(v: &Value) -> Option<String> {
+    let mut stack = vec![v];
+    while let Some(v) = stack.pop() {
+        match v {
+            Value::Object(map) => {
+                if let Some(name) = map
+                    .get("publisher")
+                    .and_then(|p| p.get("name"))
+                    .and_then(Value::as_str)
+                {
+                    return Some(parse::clean(name));
+                }
+                stack.extend(map.values());
+            }
+            Value::Array(a) => stack.extend(a),
+            _ => {}
+        }
+    }
+    None
+}
+
+fn text(v: Option<&Value>) -> String {
+    match v {
+        Some(Value::String(s)) => parse::clean(s),
+        Some(Value::Number(n)) => n.to_string(),
+        Some(Value::Array(a)) => a.first().map(|f| text(Some(f))).unwrap_or_default(),
+        Some(Value::Object(o)) => text(o.get("name").or_else(|| o.get("text"))),
+        _ => String::new(),
+    }
+}
+
+fn strings(v: Option<&Value>) -> Vec<String> {
+    match v {
+        Some(Value::String(s)) => s
+            .split(',')
+            .map(parse::clean)
+            .filter(|s| !s.is_empty())
+            .collect(),
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|x| text(Some(x)))
+            .filter(|s| !s.is_empty())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn image_of(v: Option<&Value>) -> Option<String> {
+    match v? {
+        Value::String(s) => Some(s.clone()),
+        Value::Array(a) => a.iter().find_map(|x| image_of(Some(x))),
+        Value::Object(o) => image_of(o.get("url").or_else(|| o.get("contentUrl"))),
+        _ => None,
+    }
+}
+
+/// „4 Portionen“, „4“, ["4", "4 servings"] → (4, „Portionen“)
+fn yield_of(v: Option<&Value>) -> (Option<f64>, String) {
+    let candidates: Vec<String> = match v {
+        Some(Value::Array(a)) => a.iter().map(|x| text(Some(x))).collect(),
+        Some(other) => vec![text(Some(other))],
+        None => Vec::new(),
+    };
+    // Zahl aus dem ersten Eintrag mit Zahl, Einheit aus dem ersten mit Einheit („4“, „4 Portionen“)
+    let mut amount = None;
+    let mut unit = String::new();
+    for c in &candidates {
+        let ing = parse::ingredient(c);
+        let Some(n) = ing.amount.filter(|n| *n > 0.0 && *n < 1000.0) else {
+            continue;
+        };
+        amount.get_or_insert(n);
+        if unit.is_empty() {
+            unit = [ing.unit, ing.food]
+                .into_iter()
+                .filter(|s| !s.is_empty() && s.parse::<f64>().is_err())
+                .collect::<Vec<_>>()
+                .join(" ");
+        }
+    }
+    (amount, unit)
+}
+
+fn steps_of(v: Option<&Value>, out: &mut Vec<StepInput>) {
+    match v {
+        Some(Value::String(s)) => {
+            // Ein langer Text: in Absätze bzw. Zeilen teilen
+            let cleaned = crate::import::decode_entities(s)
+                .replace("<br", "\n<br")
+                .replace("</p>", "\n");
+            for line in cleaned.lines().map(parse::clean).filter(|l| !l.is_empty()) {
+                out.push(StepInput::new(line));
+            }
+        }
+        Some(Value::Array(items)) => {
+            for item in items {
+                steps_of(Some(item), out);
+            }
+        }
+        Some(Value::Object(o)) => {
+            let is_section = o
+                .get("@type")
+                .and_then(Value::as_str)
+                .is_some_and(|t| t.eq_ignore_ascii_case("HowToSection"));
+            if is_section || o.contains_key("itemListElement") {
+                steps_of(o.get("itemListElement"), out);
+            } else {
+                let t = text(
+                    o.get("text")
+                        .or_else(|| o.get("name"))
+                        .or_else(|| o.get("description")),
+                );
+                if !t.is_empty() {
+                    out.push(StepInput::new(t));
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn from_schema(r: &Value) -> RecipeInput {
+    let (servings, servings_unit) = yield_of(r.get("recipeYield").or_else(|| r.get("yield")));
+    let ingredients: Vec<Ingredient> =
+        strings(r.get("recipeIngredient").or_else(|| r.get("ingredients")))
+            .iter()
+            .map(|l| parse::ingredient(l))
+            .filter(|i| !i.food.is_empty())
+            .collect();
+    let mut steps = Vec::new();
+    steps_of(r.get("recipeInstructions"), &mut steps);
+    let minutes = |k: &str| {
+        r.get(k)
+            .and_then(Value::as_str)
+            .and_then(parse::iso_minutes)
+    };
+    let (prep, cook) = (minutes("prepTime"), minutes("cookTime"));
+    let cook = cook.or_else(|| {
+        let total = minutes("totalTime")?;
+        Some(total - prep.unwrap_or(0)).filter(|m| *m > 0)
+    });
+    let mut tags = strings(r.get("keywords"));
+    tags.extend(strings(r.get("recipeCuisine")));
+    tags.retain(|t| t.chars().count() <= 40);
+    tags.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    tags.truncate(12);
+    RecipeInput {
+        name: text(r.get("name")),
+        description: text(r.get("description")),
+        category: strings(r.get("recipeCategory")).into_iter().next(),
+        servings: servings.unwrap_or(4.0),
+        servings_unit,
+        prep_minutes: prep,
+        cook_minutes: cook,
+        image_url: image_of(r.get("image")),
+        ingredients,
+        steps,
+        tags,
+        ..RecipeInput::default()
+    }
+}
+
+fn meta(html: &str, property: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let needle = format!("property=\"{property}\"");
+    let at = lower
+        .find(&needle)
+        .or_else(|| lower.find(&format!("property='{property}'")))?;
+    let start = lower[..at].rfind("<meta")?;
+    let end = start + lower[start..].find('>')?;
+    let tag = &html[start..end];
+    let c = tag.to_ascii_lowercase().find("content=")? + 8;
+    let quote = tag[c..].chars().next()?;
+    let rest = &tag[c + 1..];
+    let value = &rest[..rest.find(quote)?];
+    Some(decode_entities(value))
+}
+
+fn title_tag(html: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let s = lower.find("<title")?;
+    let s = s + lower[s..].find('>')? + 1;
+    let e = s + lower[s..].find("</title")?;
+    Some(decode_entities(&html[s..e]))
+}
+
+/// Die häufigsten HTML-Entitäten, numerische eingeschlossen.
+pub fn decode_entities(s: &str) -> String {
+    if !s.contains('&') {
+        return s.to_owned();
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('&') {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        let Some(end) = rest[..rest.len().min(12)].find(';') else {
+            out.push('&');
+            rest = &rest[1..];
+            continue;
+        };
+        let name = &rest[1..end];
+        let ch = match name {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            "nbsp" => Some(' '),
+            "frac12" => Some('½'),
+            "frac14" => Some('¼'),
+            "frac34" => Some('¾'),
+            "deg" => Some('°'),
+            "auml" => Some('ä'),
+            "ouml" => Some('ö'),
+            "uuml" => Some('ü'),
+            "Auml" => Some('Ä'),
+            "Ouml" => Some('Ö'),
+            "Uuml" => Some('Ü'),
+            "szlig" => Some('ß'),
+            "ndash" => Some('–'),
+            "mdash" => Some('—'),
+            "hellip" => Some('…'),
+            _ => name
+                .strip_prefix("#x")
+                .or_else(|| name.strip_prefix("#X"))
+                .and_then(|h| u32::from_str_radix(h, 16).ok())
+                .or_else(|| name.strip_prefix('#').and_then(|d| d.parse().ok()))
+                .and_then(char::from_u32),
+        };
+        match ch {
+            Some(c) => {
+                out.push(c);
+                rest = &rest[end + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PAGE: &str = r#"<html><head><title>Linsen-Dal | Kochseite</title>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"X"},
+{"@type":["Recipe"],"name":"Linsen-Dal &amp; Reis","description":"Würzig","image":[{"@type":"ImageObject","url":"/img/dal.jpg"}],
+"recipeYield":["4","4 Portionen"],"prepTime":"PT10M","totalTime":"PT40M","recipeCategory":"Hauptgericht",
+"keywords":"indisch, vegan","recipeIngredient":["250 g rote Linsen","1 Dose Tomaten (400 g)","2 TL Garam Masala"],
+"recipeInstructions":[{"@type":"HowToSection","name":"Dal","itemListElement":[{"@type":"HowToStep","text":"Linsen waschen."},
+{"@type":"HowToStep","text":"Mit Tomaten 15 Minuten köcheln."}]}],"publisher":{"@type":"Organization","name":"Kochseite"}}]}
+</script></head><body></body></html>"#;
+
+    #[test]
+    fn reads_schema_org() {
+        let url = url::Url::parse("https://www.kochseite.de/dal").unwrap();
+        let r = parse_html(PAGE, &url).unwrap();
+        assert_eq!(r.name, "Linsen-Dal & Reis");
+        assert_eq!(r.servings, 4.0);
+        assert_eq!(r.servings_unit, "Portionen");
+        assert_eq!(r.prep_minutes, Some(10));
+        assert_eq!(r.cook_minutes, Some(30));
+        assert_eq!(r.ingredients.len(), 3);
+        assert_eq!(r.ingredients[1].note, "400 g");
+        assert_eq!(r.steps.len(), 2);
+        assert_eq!(r.steps[1].timer_seconds, Some(900));
+        assert_eq!(r.tags, vec!["indisch", "vegan"]);
+        assert_eq!(r.category.as_deref(), Some("Hauptgericht"));
+        assert_eq!(r.image_url.as_deref(), Some("/img/dal.jpg"));
+        assert_eq!(r.source_name.as_deref(), Some("Kochseite"));
+    }
+
+    #[test]
+    fn falls_back_to_page_title() {
+        let url = url::Url::parse("https://example.org/x").unwrap();
+        let r = parse_html(
+            r#"<meta property="og:title" content="Omas Kuchen"><meta property="og:image" content="https://example.org/k.jpg">"#,
+            &url,
+        )
+        .unwrap();
+        assert_eq!(r.name, "Omas Kuchen");
+        assert!(r.ingredients.is_empty());
+    }
+
+    #[test]
+    fn entities() {
+        assert_eq!(
+            decode_entities("a &amp; b &#8211; c &#x2013; &frac12;"),
+            "a & b – c – ½"
+        );
+        assert_eq!(decode_entities("Fish & Chips"), "Fish & Chips");
+    }
+
+    #[test]
+    fn private_addresses_blocked() {
+        for ip in [
+            "127.0.0.1",
+            "192.168.178.30",
+            "10.1.2.3",
+            "::1",
+            "169.254.169.254",
+            "::ffff:192.168.1.1",
+            "0.0.0.0",
+        ] {
+            assert!(!is_public(ip.parse().unwrap()), "{ip}");
+        }
+        assert!(is_public("93.184.216.34".parse().unwrap()));
+    }
+
+    #[tokio::test]
+    async fn refuses_internal_urls() {
+        for u in [
+            "http://127.0.0.1:6070/",
+            "http://localhost/",
+            "file:///etc/passwd",
+            "http://user:pw@example.org/",
+        ] {
+            let url = url::Url::parse(u).unwrap();
+            assert!(resolve(&url, false).await.is_err(), "{u}");
+        }
+    }
+}
