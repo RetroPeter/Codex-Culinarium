@@ -202,6 +202,12 @@
     }
   },
   "timerFinished": "Fertig!",
+  "timerRunning": "Timer läuft",
+  "timerPaused": "Pausiert",
+  "timerExpired": "Abgelaufen",
+  "pauseTimer": "Pause",
+  "resumeTimer": "Weiter",
+  "removeTimer": "Timer entfernen",
   "cookDoneTitle": "Guten Appetit!",
   "cookDoneText": "Soll das Rezept als gekocht markiert werden?",
   "uncheckedHint": "Nicht angehakt = schon zu Hause",

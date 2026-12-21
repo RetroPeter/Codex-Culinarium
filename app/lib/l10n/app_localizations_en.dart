@@ -393,6 +393,24 @@ class LEn extends L {
   String get timerFinished => 'Done!';
 
   @override
+  String get timerRunning => 'Timer running';
+
+  @override
+  String get timerPaused => 'Paused';
+
+  @override
+  String get timerExpired => 'Time is up';
+
+  @override
+  String get pauseTimer => 'Pause';
+
+  @override
+  String get resumeTimer => 'Resume';
+
+  @override
+  String get removeTimer => 'Remove timer';
+
+  @override
   String get cookDoneTitle => 'Enjoy your meal!';
 
   @override

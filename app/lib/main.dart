@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/app_settings.dart';
+import 'core/cook_timers.dart';
 import 'core/scope.dart';
 import 'core/session.dart';
 import 'data/kitchen.dart';
@@ -18,16 +19,24 @@ Future<void> main() async {
   final session = await Session.load();
   final settings = await AppSettings.load();
   final kitchen = await Kitchen.open();
+  final timers = await CookTimers.load();
   kitchen.goodsTarget = () => settings.goodsTarget;
-  runApp(CulinariumApp(session: session, settings: settings, kitchen: kitchen));
+  runApp(CulinariumApp(session: session, settings: settings, kitchen: kitchen, timers: timers));
 }
 
 class CulinariumApp extends StatefulWidget {
-  const CulinariumApp({super.key, required this.session, required this.settings, required this.kitchen});
+  const CulinariumApp({
+    super.key,
+    required this.session,
+    required this.settings,
+    required this.kitchen,
+    required this.timers,
+  });
 
   final Session session;
   final AppSettings settings;
   final Kitchen kitchen;
+  final CookTimers timers;
 
   @override
   State<CulinariumApp> createState() => _CulinariumAppState();
@@ -36,6 +45,7 @@ class CulinariumApp extends StatefulWidget {
 class _CulinariumAppState extends State<CulinariumApp> with WidgetsBindingObserver {
   String? _linked = '';
   Timer? _every;
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
 
   @override
   void initState() {
@@ -43,6 +53,10 @@ class _CulinariumAppState extends State<CulinariumApp> with WidgetsBindingObserv
     WidgetsBinding.instance.addObserver(this);
     widget.session.addListener(_onSession);
     _onSession();
+    // Abgelaufener Timer: Hinweis auf jeder Seite, nicht nur im Kochmodus
+    widget.timers.onRing = (t) => _messenger.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(t.alertTitle)));
     // Regelmäßig abgleichen, solange die App offen ist (im Heimnetz geht es dann von selbst)
     _every = Timer.periodic(const Duration(minutes: 2), (_) => widget.kitchen.sync());
   }
@@ -50,6 +64,7 @@ class _CulinariumAppState extends State<CulinariumApp> with WidgetsBindingObserv
   @override
   void dispose() {
     _every?.cancel();
+    widget.timers.onRing = null;
     WidgetsBinding.instance.removeObserver(this);
     widget.session.removeListener(_onSession);
     super.dispose();
@@ -84,7 +99,9 @@ class _CulinariumAppState extends State<CulinariumApp> with WidgetsBindingObserv
         session: session,
         settings: widget.settings,
         kitchen: widget.kitchen,
+        timers: widget.timers,
         child: MaterialApp(
+          scaffoldMessengerKey: _messenger,
           title: 'Codex Culinarium',
           debugShowCheckedModeBanner: false,
           theme: buildTheme(Palette.light, Brightness.light),

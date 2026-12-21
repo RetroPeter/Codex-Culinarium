@@ -784,6 +784,42 @@ abstract class L {
   /// **'Fertig!'**
   String get timerFinished;
 
+  /// No description provided for @timerRunning.
+  ///
+  /// In de, this message translates to:
+  /// **'Timer läuft'**
+  String get timerRunning;
+
+  /// No description provided for @timerPaused.
+  ///
+  /// In de, this message translates to:
+  /// **'Pausiert'**
+  String get timerPaused;
+
+  /// No description provided for @timerExpired.
+  ///
+  /// In de, this message translates to:
+  /// **'Abgelaufen'**
+  String get timerExpired;
+
+  /// No description provided for @pauseTimer.
+  ///
+  /// In de, this message translates to:
+  /// **'Pause'**
+  String get pauseTimer;
+
+  /// No description provided for @resumeTimer.
+  ///
+  /// In de, this message translates to:
+  /// **'Weiter'**
+  String get resumeTimer;
+
+  /// No description provided for @removeTimer.
+  ///
+  /// In de, this message translates to:
+  /// **'Timer entfernen'**
+  String get removeTimer;
+
   /// No description provided for @cookDoneTitle.
   ///
   /// In de, this message translates to:

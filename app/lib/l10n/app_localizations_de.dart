@@ -394,6 +394,24 @@ class LDe extends L {
   String get timerFinished => 'Fertig!';
 
   @override
+  String get timerRunning => 'Timer läuft';
+
+  @override
+  String get timerPaused => 'Pausiert';
+
+  @override
+  String get timerExpired => 'Abgelaufen';
+
+  @override
+  String get pauseTimer => 'Pause';
+
+  @override
+  String get resumeTimer => 'Weiter';
+
+  @override
+  String get removeTimer => 'Timer entfernen';
+
+  @override
   String get cookDoneTitle => 'Guten Appetit!';
 
   @override

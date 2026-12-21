@@ -10,9 +10,13 @@ class TimerAlerts {
 
   static final _plugin = FlutterLocalNotificationsPlugin();
   static bool _ready = false;
-  static int _nextId = 1;
+
+  /// In Tests abschalten (dort gibt es keine Systembenachrichtigungen)
+  @visibleForTesting
+  static bool off = false;
 
   static bool get supported =>
+      !off &&
       !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
   static const _details = NotificationDetails(
@@ -69,10 +73,9 @@ class TimerAlerts {
         ?.requestExactAlarmsPermission();
   }
 
-  /// Plant die Meldung für [at]; liefert die Kennung zum Zurückziehen.
-  static Future<int?> schedule(DateTime at, String title, String body) async {
-    if (!await _init()) return null;
-    final id = _nextId++;
+  /// Plant die Meldung [id] für [at].
+  static Future<void> schedule(int id, DateTime at, String title, String body) async {
+    if (!await _init()) return;
     final exact = await exactAllowed();
     try {
       await _plugin.zonedSchedule(
@@ -83,15 +86,13 @@ class TimerAlerts {
         title: title,
         body: body,
       );
-      return id;
     } catch (_) {
       // Ohne Erlaubnis bleibt es beim Klingeln in der App
-      return null;
     }
   }
 
-  static Future<void> cancel(int? id) async {
-    if (id == null || !_ready) return;
+  static Future<void> cancel(int id) async {
+    if (!_ready) return;
     await _plugin.cancel(id: id);
   }
 }

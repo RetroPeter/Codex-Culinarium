@@ -1,49 +1,22 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../core/format.dart';
 import '../core/models.dart' hide Step;
-import '../core/timer_alerts.dart';
+import '../core/cook_timers.dart';
 import '../core/scope.dart';
+import '../core/timer_alerts.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/theme.dart';
 import '../widgets/common.dart';
 import 'recipe_page.dart' show StepText;
 
-/// Ein laufender Küchentimer
-class CookTimer {
-  CookTimer(this.label, this.total) : _endsAt = DateTime.now().add(total);
-
-  final String label;
-  final Duration total;
-  DateTime? _endsAt;
-  Duration? _pausedLeft;
-  bool rang = false;
-
-  /// Geplante Systembenachrichtigung
-  int? alertId;
-
-  DateTime? get endsAt => paused ? null : _endsAt;
-
-  bool get paused => _pausedLeft != null;
-  Duration get left => _pausedLeft ?? _endsAt!.difference(DateTime.now());
-  bool get done => left <= Duration.zero;
-
-  void toggle() {
-    if (paused) {
-      _endsAt = DateTime.now().add(_pausedLeft!);
-      _pausedLeft = null;
-    } else {
-      _pausedLeft = left;
-    }
-  }
-}
-
 /// Kochmodus: ein Schritt groß, die Zutaten dieses Schritts mit Menge, Timer oben,
 /// Weiter doppelt so groß wie Zurück. Der Bildschirm bleibt an.
+/// Der Timer des Schritts steht in der Schrittkarte, alle anderen oben als Pillen.
+/// Timer überdauern den Kochmodus und die App, bis man sie entfernt.
 class CookPage extends StatefulWidget {
   const CookPage({super.key, required this.recipe, required this.factor});
 
@@ -56,8 +29,6 @@ class CookPage extends StatefulWidget {
 
 class _CookPageState extends State<CookPage> {
   int _step = 0;
-  final List<CookTimer> _timers = [];
-  Timer? _tick;
 
   @override
   void initState() {
@@ -65,66 +36,24 @@ class _CookPageState extends State<CookPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (context.settings.keepScreenOn) WakelockPlus.enable().catchError((_) {});
     });
-    _tick = Timer.periodic(const Duration(milliseconds: 500), (_) => _onTick());
   }
 
   @override
   void dispose() {
-    _tick?.cancel();
-    for (final t in _timers) {
-      TimerAlerts.cancel(t.alertId);
-    }
     WakelockPlus.disable().catchError((_) {});
     super.dispose();
   }
 
-  void _onTick() {
-    if (_timers.isEmpty) return;
-    for (final t in _timers) {
-      if (t.done && !t.rang) {
-        t.rang = true;
-        _ring(t);
-      }
-    }
-    setState(() {});
-  }
-
-  /// Klingeln: Systemton und Vibration, dazu ein Hinweis
-  Future<void> _ring(CookTimer t) async {
-    TimerAlerts.cancel(t.alertId);
-    for (var i = 0; i < 3; i++) {
-      SystemSound.play(SystemSoundType.alert);
-      HapticFeedback.heavyImpact();
-      await Future<void>.delayed(const Duration(milliseconds: 700));
-    }
-    if (mounted) showMessage(context, L.of(context).timerDone(t.label));
-  }
-
-  Future<void> _startTimer(Duration d, String label) async {
-    final t = CookTimer(label, d);
-    setState(() => _timers.add(t));
+  Future<void> _startTimer(Duration d, String label, int? step) async {
+    context.timers.start(
+      recipeId: widget.recipe.id,
+      recipeName: widget.recipe.name,
+      step: step,
+      label: label,
+      alertTitle: L.of(context).timerDone(label),
+      duration: d,
+    );
     await _askAlerts();
-    await _schedule(t);
-  }
-
-  /// Systembenachrichtigung zum Ablauf, damit der Timer auch bei gesperrtem Handy meldet
-  Future<void> _schedule(CookTimer t) async {
-    final at = t.endsAt;
-    if (at == null || !TimerAlerts.supported || !mounted) return;
-    final title = L.of(context).timerDone(t.label);
-    t.alertId = await TimerAlerts.schedule(at, title, widget.recipe.name);
-  }
-
-  void _toggle(CookTimer t) {
-    setState(t.toggle);
-    TimerAlerts.cancel(t.alertId);
-    t.alertId = null;
-    if (!t.paused) _schedule(t);
-  }
-
-  void _remove(CookTimer t) {
-    TimerAlerts.cancel(t.alertId);
-    setState(() => _timers.remove(t));
   }
 
   /// Beim ersten Timer: Benachrichtigungen erlauben, unter Android einmal nach
@@ -147,7 +76,7 @@ class _CookPageState extends State<CookPage> {
     final text = await askText(context, title: l.newTimer, hint: l.minutesHint, ok: l.start);
     final minutes = double.tryParse((text ?? '').replaceAll(',', '.'));
     if (minutes == null || minutes <= 0 || minutes > 24 * 60) return;
-    _startTimer(Duration(seconds: (minutes * 60).round()), l.timerLabel(formatNumber(minutes, decimal: l.decimal)));
+    _startTimer(Duration(seconds: (minutes * 60).round()), l.timerLabel(formatNumber(minutes, decimal: l.decimal)), null);
   }
 
   Future<void> _finish() async {
@@ -159,13 +88,20 @@ class _CookPageState extends State<CookPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: context.timers, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final l = L.of(context);
+    final timers = context.timers;
     final p = context.pal;
     final r = widget.recipe;
     final steps = r.steps;
     final step = steps[_step];
     final last = _step == steps.length - 1;
+    bool here(CookTimer t) => t.recipeId == r.id && t.step == _step;
+    final own = timers.all.where(here).toList();
+    final others = timers.all.where((t) => !here(t)).toList();
     final used = mentions(step.text, r.ingredients).map((m) => m.$3).toSet().toList();
     final textStyle = TextStyle(
       fontFamily: serif,
@@ -220,18 +156,20 @@ class _CookPageState extends State<CookPage> {
                   ],
                 ),
               ),
-              if (_timers.isNotEmpty)
+              if (others.isNotEmpty)
                 SizedBox(
-                  height: 66,
+                  height: 54,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                     children: [
-                      for (final t in _timers)
-                        _TimerTile(
+                      for (final t in others)
+                        _TimerPill(
                           timer: t,
-                          onTap: () => _toggle(t),
-                          onRemove: () => _remove(t),
+                          // Timer aus einem anderen Rezept tragen dessen Namen
+                          title: t.recipeId == r.id ? t.label : t.recipeName,
+                          onTap: () => timers.toggle(t),
+                          onRemove: () => timers.remove(t),
                         ),
                     ],
                   ),
@@ -290,11 +228,18 @@ class _CookPageState extends State<CookPage> {
                                 ],
                               ),
                             ],
-                            if (step.timerSeconds != null) ...[
+                            for (final t in own) ...[
+                              const SizedBox(height: 16),
+                              _StepTimer(timer: t, onToggle: () => timers.toggle(t), onRemove: () => timers.remove(t)),
+                            ],
+                            if (step.timerSeconds != null && own.isEmpty) ...[
                               const SizedBox(height: 16),
                               OutlinedButton.icon(
-                                onPressed: () =>
-                                    _startTimer(Duration(seconds: step.timerSeconds!), l.stepTimerLabel(_step + 1)),
+                                onPressed: () => _startTimer(
+                                  Duration(seconds: step.timerSeconds!),
+                                  l.stepTimerLabel(_step + 1),
+                                  _step,
+                                ),
                                 icon: const Icon(Icons.timer_outlined, size: 18),
                                 label: Text(l.startTimer(formatClock(Duration(seconds: step.timerSeconds!)))),
                               ),
@@ -402,49 +347,155 @@ class _BigButton extends StatelessWidget {
   );
 }
 
-class _TimerTile extends StatelessWidget {
-  const _TimerTile({required this.timer, required this.onTap, required this.onRemove});
+/// Kleiner Timer oben: Antippen = Pause/Weiter, X = entfernen
+class _TimerPill extends StatelessWidget {
+  const _TimerPill({required this.timer, required this.title, required this.onTap, required this.onRemove});
 
   final CookTimer timer;
+  final String title;
   final VoidCallback onTap;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
+    final l = L.of(context);
     final done = timer.done;
     final bg = done ? p.accent : p.button;
     final fg = done ? Palette.navy : p.onButton;
-    final l = L.of(context);
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: Material(
         color: bg,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: done ? onRemove : onTap,
-          onLongPress: onRemove,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(
+              button: true,
+              label: '$title, ${done ? l.timerFinished : formatClock(timer.left)}',
+              hint: done ? l.removeTimer : (timer.paused ? l.resumeTimer : l.pauseTimer),
+              excludeSemantics: true,
+              child: InkWell(
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 2, 0),
+                  child: SizedBox(
+                    height: 44,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 120),
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: fg.withValues(alpha: 0.85)),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          done ? l.timerFinished : formatClock(timer.left),
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: fg,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        if (done || timer.paused) ...[
+                          const SizedBox(width: 4),
+                          Icon(done ? Icons.notifications_active_outlined : Icons.pause, size: 16, color: fg),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close, size: 18),
+              color: fg,
+              tooltip: l.removeTimer,
+              onPressed: onRemove,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Der Timer des aktuellen Schritts, groß in der Schrittkarte
+class _StepTimer extends StatelessWidget {
+  const _StepTimer({required this.timer, required this.onToggle, required this.onRemove});
+
+  final CookTimer timer;
+  final VoidCallback onToggle;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final l = L.of(context);
+    final done = timer.done;
+    final bg = done ? p.accent : p.button;
+    final fg = done ? Palette.navy : p.onButton;
+    final state = done ? l.timerExpired : (timer.paused ? l.timerPaused : l.timerRunning);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+      child: Row(
+        children: [
+          Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(timer.label, style: TextStyle(fontSize: 11, color: fg.withValues(alpha: 0.8))),
+                Text(state, style: TextStyle(fontSize: 12, color: fg.withValues(alpha: 0.85))),
                 Text(
-                  done ? l.timerFinished : formatClock(timer.left) + (timer.paused ? ' ‖' : ''),
+                  done ? l.timerFinished : formatClock(timer.left),
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: 34,
+                    height: 1.15,
                     fontWeight: FontWeight.w600,
                     color: fg,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
+                if (!done) ...[
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                      value: timer.progress,
+                      minHeight: 4,
+                      color: p.accent,
+                      backgroundColor: fg.withValues(alpha: 0.2),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
-        ),
+          const SizedBox(width: 8),
+          if (done)
+            Icon(Icons.notifications_active_outlined, color: fg)
+          else
+            IconButton.filledTonal(
+              iconSize: 24,
+              style: IconButton.styleFrom(
+                backgroundColor: fg.withValues(alpha: 0.16),
+                foregroundColor: fg,
+                minimumSize: const Size(48, 48),
+              ),
+              icon: Icon(timer.paused ? Icons.play_arrow : Icons.pause),
+              tooltip: timer.paused ? l.resumeTimer : l.pauseTimer,
+              onPressed: onToggle,
+            ),
+          IconButton(icon: const Icon(Icons.close), color: fg, tooltip: l.removeTimer, onPressed: onRemove),
+        ],
       ),
     );
   }
