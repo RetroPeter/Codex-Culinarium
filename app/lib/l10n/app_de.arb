@@ -565,6 +565,41 @@
       }
     }
   },
+  "shareImporting": "Geteilte Rezepte werden übernommen ({count}) …",
+  "@shareImporting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shareImported": "Aus dem Teilen-Menü übernommen: {count}",
+  "@shareImported": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "shareFailed": "Nicht übernommen ({host}): {reason}",
+  "@shareFailed": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "shareWaiting": "Ohne Verbindung, wartet noch: {count}",
+  "@shareWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "importNoPhoto": "Foto konnte nicht geladen werden ({reason}).",
   "@importNoPhoto": {
     "placeholders": {

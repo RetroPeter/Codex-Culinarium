@@ -1,6 +1,6 @@
 [package]
 name = "culinarium-server"
-version = "1.0.5"
+version = "1.0.6"
 edition = "2024"
 license = "AGPL-3.0-only"
 authors = ["Peter Schäfer (RetroPeter) <info@retropeter.de>"]
@@ -11,7 +11,7 @@ publish = false
 axum = "0.8"
 tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.6", features = ["fs", "trace", "set-header", "compression-gzip", "compression-br"] }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"

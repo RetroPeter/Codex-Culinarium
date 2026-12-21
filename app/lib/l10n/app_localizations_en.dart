@@ -1094,6 +1094,26 @@ class LEn extends L {
   }
 
   @override
+  String shareImporting(int count) {
+    return 'Importing shared recipes ($count) …';
+  }
+
+  @override
+  String shareImported(int count) {
+    return 'Imported from the share menu: $count';
+  }
+
+  @override
+  String shareFailed(String host, String reason) {
+    return 'Not imported ($host): $reason';
+  }
+
+  @override
+  String shareWaiting(int count) {
+    return 'No connection, still waiting: $count';
+  }
+
+  @override
   String importNoPhoto(String reason) {
     return 'Photo could not be loaded ($reason).';
   }

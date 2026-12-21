@@ -29,7 +29,10 @@ fn blocked_nets() -> Vec<Net> {
             "224.0.0.0/4",
             "240.0.0.0/4",
             "::/128",
+            // NAT64 und 6to4: IPv6-Hüllen um IPv4-Adressen, auch solche im Heimnetz
+            "64:ff9b::/96",
             "64:ff9b:1::/48",
+            "2002::/16",
             "2001:db8::/32",
             "ff00::/8",
         ]
@@ -596,6 +599,9 @@ mod tests {
             "169.254.169.254",
             "::ffff:192.168.1.1",
             "0.0.0.0",
+            "64:ff9b::7f00:1",
+            "64:ff9b::c0a8:101",
+            "2002:c0a8:101::1",
         ] {
             assert!(!is_public(ip.parse().unwrap()), "{ip}");
         }

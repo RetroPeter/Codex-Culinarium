@@ -2,7 +2,7 @@ name: codex_culinarium
 description: Codex Culinarium – App und Weboberfläche für den Codex Culinarium Server.
 publish_to: 'none'
 # Version (Major.Minor.Patch) + Build-Nummer
-version: 1.0.5+6
+version: 1.0.6+7
 
 environment:
   sdk: ">=3.9.0 <4.0.0"
@@ -15,7 +15,7 @@ dependencies:
   intl: any
   dio: ^5.7.0
   shared_preferences: ^2.3.0
-  flutter_secure_storage: ^10.3.1
+  flutter_secure_storage: ^11.2.0
   url_launcher: ^6.3.0
   image_picker: ^1.1.2
   file_picker: ^13.6.3
@@ -31,7 +31,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^5.0.0
+  flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true

@@ -1,9 +1,13 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import '../core/api.dart';
 
 import '../core/scope.dart';
 import '../core/share.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/theme.dart';
+import '../widgets/common.dart';
 import '../widgets/logo.dart';
 import 'import_sheet.dart';
 import 'mealplan_page.dart';
@@ -28,14 +32,39 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
-    ShareInbox.listen(_imported);
+    ShareInbox.listen(_shared);
   }
 
-  /// Link aus dem Teilen-Menü: gleich importieren
-  void _imported(String link) {
+  /// Links aus dem Teilen-Menü. Android öffnet die App direkt: Import mit Vorschau.
+  /// iOS bringt eine Warteliste mit: alles nacheinander ohne Rückfrage übernehmen.
+  void _shared(List<String> links) {
     if (!mounted || !context.canEdit) return;
-    setState(() => _tab = _Tab.recipes);
-    showImportSheet(context, initial: link, start: true);
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      _importQueue(links);
+    } else if (links.isNotEmpty) {
+      setState(() => _tab = _Tab.recipes);
+      showImportSheet(context, initial: links.first, start: true);
+    }
+  }
+
+  Future<void> _importQueue(List<String> links) async {
+    final l = L.of(context);
+    final r = await ShareQueue.run(
+      context.kitchen,
+      links,
+      onStart: (count) {
+        if (mounted) showMessage(context, l.shareImporting(count));
+      },
+    );
+    if (r == null || !mounted) return;
+    final lines = [
+      if (r.imported > 0) l.shareImported(r.imported),
+      for (final (link, e) in r.failed)
+        if (!(e is ApiException && e.code == 'unreachable'))
+          l.shareFailed(Uri.tryParse(link)?.host ?? link, errorText(context, e)),
+      if (r.waiting > 0) l.shareWaiting(r.waiting),
+    ];
+    if (lines.isNotEmpty) showMessage(context, lines.join('\n'));
   }
 
   @override

@@ -32,7 +32,9 @@
   komplett auf dem Gerät. Einen Server kann man später verbinden; was schon auf dem
   Gerät liegt, wird dann hochgeladen
 - **Abgleich:** Änderungen merkt sich die App und schickt sie, sobald der Server
-  erreichbar ist (beim Öffnen der App, alle zwei Minuten und auf Knopfdruck). Wurde ein
+  erreichbar ist (beim Öffnen der App, alle zwei Minuten und auf Knopfdruck). Die Wolke
+  oben zeigt den Stand: grün abgeglichen, marineblau läuft, grau nicht erreichbar, rot
+  Fehler; ohne Server bleibt sie ausgeblendet. Wurde ein
   Rezept auf zwei Geräten gleichzeitig geändert, zeigt die App beide Fassungen
   nebeneinander, und du entscheidest. Gelöschte Rezepte und Plan-Einträge verschwinden
   auf allen Geräten
@@ -41,7 +43,10 @@
   Text einfügen („200 g Mehl“, „1 ½ TL Salz“) und werden zerlegt
 - **Import per Link:** Rezeptseiten mit Rezeptangaben (schema.org/Recipe) werden mit Foto,
   Zutaten, Schritten und Zeiten übernommen. In der App lädt das Gerät die Seite selbst.
-  Unter Android geht es auch direkt aus anderen Apps: „Teilen“ → Codex Culinarium
+  Aus anderen Apps geht es über „Teilen“ → Codex Culinarium: Android öffnet den Import
+  direkt; auf iPhone und iPad zeigt das Teilen-Fenster Titel und Foto, „Speichern“ legt
+  das Rezept in eine Warteliste ohne Obergrenze, und die App übernimmt beim nächsten
+  Öffnen alle wartenden Rezepte
 - **Suche** über Namen, Zutaten, Schlagwörter und Schritte; Umlaute sind egal
   („kurbis“ findet „Kürbis“)
 - **Persönliches:** Favoriten, „Will ich kochen“, eigene Bewertung und „Zuletzt gekocht“,

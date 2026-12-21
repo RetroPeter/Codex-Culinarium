@@ -1972,6 +1972,30 @@ abstract class L {
   /// **'Foto {index} von {count}'**
   String photoOf(int index, int count);
 
+  /// No description provided for @shareImporting.
+  ///
+  /// In de, this message translates to:
+  /// **'Geteilte Rezepte werden übernommen ({count}) …'**
+  String shareImporting(int count);
+
+  /// No description provided for @shareImported.
+  ///
+  /// In de, this message translates to:
+  /// **'Aus dem Teilen-Menü übernommen: {count}'**
+  String shareImported(int count);
+
+  /// No description provided for @shareFailed.
+  ///
+  /// In de, this message translates to:
+  /// **'Nicht übernommen ({host}): {reason}'**
+  String shareFailed(String host, String reason);
+
+  /// No description provided for @shareWaiting.
+  ///
+  /// In de, this message translates to:
+  /// **'Ohne Verbindung, wartet noch: {count}'**
+  String shareWaiting(int count);
+
   /// No description provided for @importNoPhoto.
   ///
   /// In de, this message translates to:

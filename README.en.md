@@ -31,15 +31,19 @@
   happen on the device. You can connect a server later; whatever is already on the
   device gets uploaded
 - **Sync:** the app keeps track of changes and sends them once the server is reachable
-  (when the app opens, every two minutes and on demand). If a recipe was changed on two
+  (when the app opens, every two minutes and on demand). The cloud at the top shows the
+  state: green in sync, navy syncing, grey unreachable, red error; without a server it
+  stays hidden. If a recipe was changed on two
   devices at the same time, the app shows both versions side by side and you decide.
   Deleted recipes and plan entries disappear on every device
 - **Recipes:** cover photo and up to 12 more photos, category, tags, servings, prep and cooking time, ingredients with
   amount and unit, steps, notes and source. Ingredients can be pasted as text
   ("200 g flour", "1 ½ tsp salt") and are split up
 - **Import from a link:** pages with recipe data (schema.org/Recipe) come in with photo,
-  ingredients, steps and times. In the app the device fetches the page itself. On Android
-  it also works straight from other apps: "Share" → Codex Culinarium
+  ingredients, steps and times. In the app the device fetches the page itself. From other
+  apps use "Share" → Codex Culinarium: Android opens the import right away; on iPhone and
+  iPad the share sheet shows title and photo, "Save" adds the recipe to a queue with no
+  limit, and the app imports everything waiting the next time it opens
 - **Search** across names, ingredients, tags and steps, ignoring accents
 - **Personal marks:** favourites, "want to cook", your own rating and "last cooked",
   kept per user

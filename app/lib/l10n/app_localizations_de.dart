@@ -1098,6 +1098,26 @@ class LDe extends L {
   }
 
   @override
+  String shareImporting(int count) {
+    return 'Geteilte Rezepte werden übernommen ($count) …';
+  }
+
+  @override
+  String shareImported(int count) {
+    return 'Aus dem Teilen-Menü übernommen: $count';
+  }
+
+  @override
+  String shareFailed(String host, String reason) {
+    return 'Nicht übernommen ($host): $reason';
+  }
+
+  @override
+  String shareWaiting(int count) {
+    return 'Ohne Verbindung, wartet noch: $count';
+  }
+
+  @override
   String importNoPhoto(String reason) {
     return 'Foto konnte nicht geladen werden ($reason).';
   }

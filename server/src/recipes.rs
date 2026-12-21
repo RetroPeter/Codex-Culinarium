@@ -329,7 +329,8 @@ pub async fn list(
         _ => {}
     }
     sql.push_str(" ORDER BY r.name COLLATE NOCASE");
-    let mut query = sqlx::query_as::<_, Summary>(&sql).bind(user.id);
+    // Nur feste Bausteine von oben; alle Eingaben gehen als Parameter hinein
+    let mut query = sqlx::query_as::<_, Summary>(sqlx::AssertSqlSafe(sql)).bind(user.id);
     if let Some(s) = &search {
         query = query.bind(s);
     }
@@ -372,7 +373,7 @@ type DetailRow = (
 );
 
 pub async fn load(db: &SqlitePool, user: i64, id: i64) -> ApiResult<Detail> {
-    let mut summary: Summary = sqlx::query_as(&format!("{SUMMARY_SELECT} WHERE r.id = ?"))
+    let mut summary: Summary = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SUMMARY_SELECT} WHERE r.id = ?")))
         .bind(user)
         .bind(id)
         .fetch_optional(db)
@@ -458,8 +459,12 @@ async fn category_id(tx: &mut SqliteConnection, name: Option<&str>) -> sqlx::Res
 
 /// Schreibt Zutaten, Schritte, Schlagwörter und den Suchindex neu.
 async fn write_parts(tx: &mut SqliteConnection, id: i64, r: &RecipeInput) -> sqlx::Result<()> {
-    for table in ["ingredients", "steps", "recipe_tags"] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE recipe_id = ?"))
+    for clear in [
+        "DELETE FROM ingredients WHERE recipe_id = ?",
+        "DELETE FROM steps WHERE recipe_id = ?",
+        "DELETE FROM recipe_tags WHERE recipe_id = ?",
+    ] {
+        sqlx::query(clear)
             .bind(id)
             .execute(&mut *tx)
             .await?;
