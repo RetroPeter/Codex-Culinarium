@@ -743,12 +743,6 @@ class LEn extends L {
   String get exportImportHint => 'All recipes as one file';
 
   @override
-  String get goodslistServer => 'GoodsList';
-
-  @override
-  String get goodslistServerHint => 'Server and shared shopping list';
-
-  @override
   String get users => 'Users';
 
   @override
@@ -777,17 +771,7 @@ class LEn extends L {
   String get listCodeHint => 'ID from GoodsList (“Share list”)';
 
   @override
-  String get goodslistAdminExplain =>
-      'Codex Culinarium sends ingredients to your GoodsList server. Enter its address (with /api if GoodsList runs there) and the code of the list everyone shares. Each user can also set an own list.';
-
-  @override
   String get goodslistUrl => 'GoodsList server address';
-
-  @override
-  String get sharedListCode => 'Code of the shared list';
-
-  @override
-  String get secretStored => 'Stored – leave empty to keep it';
 
   @override
   String get saveAndTest => 'Save and test';
@@ -1141,7 +1125,7 @@ class LEn extends L {
 
   @override
   String get goodslistExplain =>
-      'Codex Culinarium writes ingredients straight into your GoodsList list. Enter your GoodsList server address (IP and port are enough, e.g. 192.168.178.30:8080) and the list ID. You can change the name shown in the list. If GoodsList cannot be reached, the app remembers the ingredients and sends them later.';
+      'Codex Culinarium writes ingredients straight into your GoodsList list. Enter your GoodsList server address (IP and port are enough, e.g. 192.168.178.30:8080) and the list ID. You can change the name shown in the list. If GoodsList cannot be reached, the app remembers the ingredients and sends them later. With a server, these details apply to your account – on all devices and in the web interface.';
 
   @override
   String shoppingQueued(int count) {

@@ -134,7 +134,10 @@ class _RecipesPageState extends State<RecipesPage> {
           body: SafeArea(
             bottom: false,
             child: RefreshIndicator(
-              onRefresh: kitchen.sync,
+              // Die Liste scrollt innerhalb der Seite (Tiefe 1); ohne Server gibt es nichts abzugleichen.
+              notificationPredicate: (n) =>
+                  n.depth <= 1 && n.metrics.axis == Axis.vertical && kitchen.syncState != SyncState.off,
+              onRefresh: () => Future.wait([kitchen.sync(), settings.refresh()]),
               child: CustomScrollView(
                 slivers: [
                   SliverToBoxAdapter(

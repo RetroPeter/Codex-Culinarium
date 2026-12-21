@@ -1384,18 +1384,6 @@ abstract class L {
   /// **'Alle Rezepte als Datei'**
   String get exportImportHint;
 
-  /// No description provided for @goodslistServer.
-  ///
-  /// In de, this message translates to:
-  /// **'GoodsList'**
-  String get goodslistServer;
-
-  /// No description provided for @goodslistServerHint.
-  ///
-  /// In de, this message translates to:
-  /// **'Server und gemeinsame Einkaufsliste'**
-  String get goodslistServerHint;
-
   /// No description provided for @users.
   ///
   /// In de, this message translates to:
@@ -1450,29 +1438,11 @@ abstract class L {
   /// **'ID aus GoodsList („Liste teilen“)'**
   String get listCodeHint;
 
-  /// No description provided for @goodslistAdminExplain.
-  ///
-  /// In de, this message translates to:
-  /// **'Codex Culinarium schickt Zutaten an deinen GoodsList-Server. Trage dessen Adresse ein (mit /api, falls GoodsList dort läuft) und den Code der Liste, die alle gemeinsam nutzen. Jeder Benutzer kann zusätzlich eine eigene Liste eintragen.'**
-  String get goodslistAdminExplain;
-
   /// No description provided for @goodslistUrl.
   ///
   /// In de, this message translates to:
   /// **'Adresse des GoodsList-Servers'**
   String get goodslistUrl;
-
-  /// No description provided for @sharedListCode.
-  ///
-  /// In de, this message translates to:
-  /// **'Code der gemeinsamen Liste'**
-  String get sharedListCode;
-
-  /// No description provided for @secretStored.
-  ///
-  /// In de, this message translates to:
-  /// **'Gespeichert – leer lassen, um ihn zu behalten'**
-  String get secretStored;
 
   /// No description provided for @saveAndTest.
   ///
@@ -2059,7 +2029,7 @@ abstract class L {
   /// No description provided for @goodslistExplain.
   ///
   /// In de, this message translates to:
-  /// **'Codex Culinarium schreibt Zutaten direkt in deine GoodsList-Liste. Trag die Adresse deines GoodsList-Servers ein (IP und Port reichen, z. B. 192.168.178.30:8080) und die Listen-ID. Den Namen, unter dem die Zutaten in der Liste stehen, kannst du ändern. Ist GoodsList gerade nicht erreichbar, merkt sich die App die Zutaten und schickt sie nach.'**
+  /// **'Codex Culinarium schreibt Zutaten direkt in deine GoodsList-Liste. Trag die Adresse deines GoodsList-Servers ein (IP und Port reichen, z. B. 192.168.178.30:8080) und die Listen-ID. Den Namen, unter dem die Zutaten in der Liste stehen, kannst du ändern. Ist GoodsList gerade nicht erreichbar, merkt sich die App die Zutaten und schickt sie nach. Mit Server gelten die Angaben für dein Konto – auf allen Geräten und in der Weboberfläche.'**
   String get goodslistExplain;
 
   /// No description provided for @shoppingQueued.

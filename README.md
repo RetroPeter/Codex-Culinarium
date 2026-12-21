@@ -63,7 +63,8 @@
   Ist er gerade nicht erreichbar, merkt sich die App die Zutaten und schickt sie nach.
   Der Name, unter dem die Einträge erscheinen, ist einstellbar (Standard „Codex Culinarium“)
 - **Export und Import** aller Rezepte als JSON-Datei, in der App auch ohne Server
-- **Darstellung:** hell (Standard), dunkel oder wie das System; Deutsch und Englisch
+- **Darstellung:** hell (Standard), dunkel oder wie das System; Deutsch und Englisch.
+  Mit Server gelten Darstellung, Sprache und Reiter auf allen Geräten gleich
 - **Server:** Benutzer mit Rechten (Administrator, Bearbeiten), Anmeldeschutz,
   Verwaltungsprotokoll, nächtliche Sicherung der Datenbank
 
@@ -98,9 +99,9 @@ Neben `docker-compose.yml` einen Ordner `data` anlegen, `user` (UID:GID) anpasse
 ### GoodsList
 
 In der App unter Einstellungen → GoodsList die Adresse des GoodsList-Servers und die Listen-ID
-eintragen. Die Weboberfläche schickt die Zutaten über den Codex-Culinarium-Server; dafür
-trägt man dieselben Angaben im Browser unter Einstellungen → GoodsList ein. Ein Administrator
-kann unter Server → GoodsList eine Liste für alle vorgeben.
+eintragen. Mit Server gelten die Angaben für das Konto: Sie werden mit allen Geräten
+abgeglichen, und die Weboberfläche schickt die Zutaten damit über den Codex-Culinarium-Server.
+Jeder Benutzer trägt seine eigene Liste ein.
 
 ### Sicherheit und Sicherung
 

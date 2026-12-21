@@ -4,7 +4,6 @@
 
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiResult};
-use crate::routes::admin::setting;
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::State;
@@ -22,30 +21,23 @@ struct Target {
     code: String,
 }
 
+/// GoodsList des Benutzers: Adresse und Liste aus seinen persönlichen Einstellungen
 async fn target(state: &AppState, user: i64) -> ApiResult<Target> {
-    let base = setting(&state.db, "goodslist_url")
-        .await?
-        .ok_or(ApiError::new(
+    let (url, code): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT goodslist_url, goodslist_code FROM users WHERE id = ?")
+            .bind(user)
+            .fetch_one(&state.db)
+            .await?;
+    match (url, code) {
+        (Some(base), Some(code)) if !base.is_empty() && !code.is_empty() => Ok(Target {
+            base: base.trim_end_matches('/').to_owned(),
+            code,
+        }),
+        _ => Err(ApiError::new(
             StatusCode::CONFLICT,
             "goodslist_not_configured",
-        ))?;
-    let own: Option<String> = sqlx::query_scalar("SELECT goodslist_code FROM users WHERE id = ?")
-        .bind(user)
-        .fetch_one(&state.db)
-        .await?;
-    let code = match own {
-        Some(c) => c,
-        None => setting(&state.db, "goodslist_code")
-            .await?
-            .ok_or(ApiError::new(
-                StatusCode::CONFLICT,
-                "goodslist_not_configured",
-            ))?,
-    };
-    Ok(Target {
-        base: base.trim_end_matches('/').to_owned(),
-        code,
-    })
+        )),
+    }
 }
 
 fn unreachable() -> ApiError {
@@ -57,24 +49,15 @@ pub struct Status {
     configured: bool,
     /// Name der Liste laut GoodsList
     list_name: Option<String>,
-    /// Benutzer hat eine eigene Liste eingetragen
-    own_list: bool,
 }
 
 pub async fn status(State(state): State<AppState>, user: CurrentUser) -> ApiResult<Json<Status>> {
-    let own_list =
-        sqlx::query_scalar::<_, Option<String>>("SELECT goodslist_code FROM users WHERE id = ?")
-            .bind(user.id)
-            .fetch_one(&state.db)
-            .await?
-            .is_some();
     let t = match target(&state, user.id).await {
         Ok(t) => t,
         Err(e) if e.code == "goodslist_not_configured" => {
             return Ok(Json(Status {
                 configured: false,
                 list_name: None,
-                own_list,
             }));
         }
         Err(e) => return Err(e),
@@ -100,7 +83,6 @@ pub async fn status(State(state): State<AppState>, user: CurrentUser) -> ApiResu
     Ok(Json(Status {
         configured: true,
         list_name: body.get("name").and_then(|n| n.as_str()).map(str::to_owned),
-        own_list,
     }))
 }
 

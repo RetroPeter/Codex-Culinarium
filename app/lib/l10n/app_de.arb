@@ -377,8 +377,6 @@
   "manageTags": "Schlagwörter",
   "exportImport": "Sichern und einlesen",
   "exportImportHint": "Alle Rezepte als Datei",
-  "goodslistServer": "GoodsList",
-  "goodslistServerHint": "Server und gemeinsame Einkaufsliste",
   "users": "Benutzer",
   "backups": "Sicherungen",
   "about": "Über Codex Culinarium",
@@ -388,10 +386,7 @@
   "changeServerText": "Du wirst abgemeldet und kannst eine andere Serveradresse eingeben.",
   "listCode": "Listen-ID",
   "listCodeHint": "ID aus GoodsList („Liste teilen“)",
-  "goodslistAdminExplain": "Codex Culinarium schickt Zutaten an deinen GoodsList-Server. Trage dessen Adresse ein (mit /api, falls GoodsList dort läuft) und den Code der Liste, die alle gemeinsam nutzen. Jeder Benutzer kann zusätzlich eine eigene Liste eintragen.",
   "goodslistUrl": "Adresse des GoodsList-Servers",
-  "sharedListCode": "Code der gemeinsamen Liste",
-  "secretStored": "Gespeichert – leer lassen, um ihn zu behalten",
   "saveAndTest": "Speichern und testen",
   "goodslistOk": "Verbunden mit der Liste „{name}“.",
   "@goodslistOk": {
@@ -586,7 +581,7 @@
   "signOutHint": "Die Rezepte bleiben auf diesem Gerät.",
   "goodslist": "GoodsList",
   "goodslistAuthor": "Name in der Liste",
-  "goodslistExplain": "Codex Culinarium schreibt Zutaten direkt in deine GoodsList-Liste. Trag die Adresse deines GoodsList-Servers ein (IP und Port reichen, z. B. 192.168.178.30:8080) und die Listen-ID. Den Namen, unter dem die Zutaten in der Liste stehen, kannst du ändern. Ist GoodsList gerade nicht erreichbar, merkt sich die App die Zutaten und schickt sie nach.",
+  "goodslistExplain": "Codex Culinarium schreibt Zutaten direkt in deine GoodsList-Liste. Trag die Adresse deines GoodsList-Servers ein (IP und Port reichen, z. B. 192.168.178.30:8080) und die Listen-ID. Den Namen, unter dem die Zutaten in der Liste stehen, kannst du ändern. Ist GoodsList gerade nicht erreichbar, merkt sich die App die Zutaten und schickt sie nach. Mit Server gelten die Angaben für dein Konto – auf allen Geräten und in der Weboberfläche.",
   "shoppingQueued": "{count, plural, =1{GoodsList nicht erreichbar – 1 Zutat wird nachgesendet} other{GoodsList nicht erreichbar – {count} Zutaten werden nachgesendet}}",
   "@shoppingQueued": {
     "placeholders": {

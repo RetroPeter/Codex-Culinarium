@@ -58,7 +58,7 @@ class _CulinariumAppState extends State<CulinariumApp> with WidgetsBindingObserv
       ?..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(t.alertTitle)));
     // Regelmäßig abgleichen, solange die App offen ist (im Heimnetz geht es dann von selbst)
-    _every = Timer.periodic(const Duration(minutes: 2), (_) => widget.kitchen.sync());
+    _every = Timer.periodic(const Duration(minutes: 2), (_) => _refresh());
   }
 
   @override
@@ -73,10 +73,16 @@ class _CulinariumAppState extends State<CulinariumApp> with WidgetsBindingObserv
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(widget.kitchen.sync());
+      _refresh();
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
       unawaited(widget.kitchen.flush());
     }
+  }
+
+  /// Rezepte und Einstellungen mit dem Server abgleichen
+  void _refresh() {
+    unawaited(widget.kitchen.sync());
+    unawaited(widget.settings.refresh());
   }
 
   /// Anmeldung geändert: Abgleich mit dem Konto verbinden bzw. trennen
@@ -86,7 +92,7 @@ class _CulinariumAppState extends State<CulinariumApp> with WidgetsBindingObserv
     if (key == _linked) return;
     _linked = key;
     widget.kitchen.connect(key == null ? null : s.api, key: key, canEdit: s.user?.editor ?? true);
-    unawaited(widget.settings.connect(key == null ? null : s.repo, s.user));
+    unawaited(widget.settings.connect(key == null ? null : s.repo));
   }
 
   @override

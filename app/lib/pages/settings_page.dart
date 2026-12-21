@@ -208,12 +208,6 @@ class SettingsPage extends StatelessWidget {
                 _Card(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.link),
-                      title: Text(l.goodslistServer),
-                      subtitle: Text(l.goodslistServerHint),
-                      onTap: () => push(const GoodslistAdminPage()),
-                    ),
-                    ListTile(
                       leading: const Icon(Icons.group_outlined),
                       title: Text(l.users),
                       onTap: () => push(const UsersPage()),

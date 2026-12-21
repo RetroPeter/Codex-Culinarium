@@ -57,13 +57,6 @@ class Repository {
   Future<void> updateUser(int id, Json data) => api.patch<void>('/users/$id', data);
   Future<void> deleteUser(int id) => api.delete<void>('/users/$id');
 
-  Future<Map<String, String?>> settings() async {
-    final j = await api.get<Json>('/settings');
-    return {for (final e in j.entries) e.key: e.value as String?};
-  }
-
-  Future<void> updateSettings(Map<String, String?> changes) => api.patch<void>('/settings', changes);
-
   Future<(List<Backup>, bool)> backups() async {
     final j = await api.get<Json>('/backups');
     return ([for (final b in j['items'] as List) Backup.fromJson(b as Json)], j['restore_pending'] == true);

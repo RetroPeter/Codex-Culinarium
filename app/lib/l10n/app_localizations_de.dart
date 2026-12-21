@@ -745,12 +745,6 @@ class LDe extends L {
   String get exportImportHint => 'Alle Rezepte als Datei';
 
   @override
-  String get goodslistServer => 'GoodsList';
-
-  @override
-  String get goodslistServerHint => 'Server und gemeinsame Einkaufsliste';
-
-  @override
   String get users => 'Benutzer';
 
   @override
@@ -779,17 +773,7 @@ class LDe extends L {
   String get listCodeHint => 'ID aus GoodsList („Liste teilen“)';
 
   @override
-  String get goodslistAdminExplain =>
-      'Codex Culinarium schickt Zutaten an deinen GoodsList-Server. Trage dessen Adresse ein (mit /api, falls GoodsList dort läuft) und den Code der Liste, die alle gemeinsam nutzen. Jeder Benutzer kann zusätzlich eine eigene Liste eintragen.';
-
-  @override
   String get goodslistUrl => 'Adresse des GoodsList-Servers';
-
-  @override
-  String get sharedListCode => 'Code der gemeinsamen Liste';
-
-  @override
-  String get secretStored => 'Gespeichert – leer lassen, um ihn zu behalten';
 
   @override
   String get saveAndTest => 'Speichern und testen';
@@ -1145,7 +1129,7 @@ class LDe extends L {
 
   @override
   String get goodslistExplain =>
-      'Codex Culinarium schreibt Zutaten direkt in deine GoodsList-Liste. Trag die Adresse deines GoodsList-Servers ein (IP und Port reichen, z. B. 192.168.178.30:8080) und die Listen-ID. Den Namen, unter dem die Zutaten in der Liste stehen, kannst du ändern. Ist GoodsList gerade nicht erreichbar, merkt sich die App die Zutaten und schickt sie nach.';
+      'Codex Culinarium schreibt Zutaten direkt in deine GoodsList-Liste. Trag die Adresse deines GoodsList-Servers ein (IP und Port reichen, z. B. 192.168.178.30:8080) und die Listen-ID. Den Namen, unter dem die Zutaten in der Liste stehen, kannst du ändern. Ist GoodsList gerade nicht erreichbar, merkt sich die App die Zutaten und schickt sie nach. Mit Server gelten die Angaben für dein Konto – auf allen Geräten und in der Weboberfläche.';
 
   @override
   String shoppingQueued(int count) {

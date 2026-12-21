@@ -215,8 +215,6 @@
   "manageTags": "Tags",
   "exportImport": "Export and import",
   "exportImportHint": "All recipes as one file",
-  "goodslistServer": "GoodsList",
-  "goodslistServerHint": "Server and shared shopping list",
   "users": "Users",
   "backups": "Backups",
   "about": "About Codex Culinarium",
@@ -226,10 +224,7 @@
   "changeServerText": "You will be signed out and can enter another server address.",
   "listCode": "List ID",
   "listCodeHint": "ID from GoodsList (“Share list”)",
-  "goodslistAdminExplain": "Codex Culinarium sends ingredients to your GoodsList server. Enter its address (with /api if GoodsList runs there) and the code of the list everyone shares. Each user can also set an own list.",
   "goodslistUrl": "GoodsList server address",
-  "sharedListCode": "Code of the shared list",
-  "secretStored": "Stored – leave empty to keep it",
   "saveAndTest": "Save and test",
   "goodslistOk": "Connected to the list “{name}”.",
   "categoriesExplain": "Drag the handle on the right to reorder; this is the order in the recipe list. Deleting a category keeps its recipes.",
@@ -327,7 +322,7 @@
   "signOutHint": "The recipes stay on this device.",
   "goodslist": "GoodsList",
   "goodslistAuthor": "Name in the list",
-  "goodslistExplain": "Codex Culinarium writes ingredients straight into your GoodsList list. Enter your GoodsList server address (IP and port are enough, e.g. 192.168.178.30:8080) and the list ID. You can change the name shown in the list. If GoodsList cannot be reached, the app remembers the ingredients and sends them later.",
+  "goodslistExplain": "Codex Culinarium writes ingredients straight into your GoodsList list. Enter your GoodsList server address (IP and port are enough, e.g. 192.168.178.30:8080) and the list ID. You can change the name shown in the list. If GoodsList cannot be reached, the app remembers the ingredients and sends them later. With a server, these details apply to your account – on all devices and in the web interface.",
   "shoppingQueued": "{count, plural, =1{GoodsList not reachable – 1 ingredient will be sent later} other{GoodsList not reachable – {count} ingredients will be sent later}}",
   "shoppingPending": "{count, plural, =1{1 ingredient is waiting for GoodsList.} other{{count} ingredients are waiting for GoodsList.}}"
 }

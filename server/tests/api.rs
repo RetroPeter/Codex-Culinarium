@@ -173,10 +173,8 @@ async fn setup_login_and_rights() {
     )
     .await;
     assert_eq!(s, StatusCode::FORBIDDEN);
-    // Nur Admins verwalten Benutzer und Einstellungen
+    // Nur Admins verwalten Benutzer
     let (s, _) = call(&ctx, "GET", "/api/v1/users", Some(&reader), None).await;
-    assert_eq!(s, StatusCode::FORBIDDEN);
-    let (s, _) = call(&ctx, "GET", "/api/v1/settings", Some(&reader), None).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
 
     // Falsches Passwort: Fehler, nach zehn Versuchen Sperre
@@ -681,21 +679,32 @@ async fn goodslist_forwarding() {
     );
 
     let (url, seen) = fake_goodslist().await;
+    // Nur die Adresse reicht nicht
     let (s, _) = call(
         &ctx,
         "PATCH",
-        "/api/v1/settings",
+        "/api/v1/me",
         Some(&a),
-        Some(json!({"goodslist_url": url, "goodslist_code": "falsch"})),
+        Some(json!({"goodslist_url": url})),
     )
     .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
+    assert_eq!(s, StatusCode::OK);
+    let (_, v) = call(&ctx, "GET", "/api/v1/shopping", Some(&a), None).await;
+    assert_eq!(v["configured"], false);
+    let (s, _) = call(
+        &ctx,
+        "PATCH",
+        "/api/v1/me",
+        Some(&a),
+        Some(json!({"goodslist_code": "falsch"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
     let (s, v) = call(&ctx, "GET", "/api/v1/shopping", Some(&a), None).await;
     assert_eq!(
         (s, v["code"].as_str()),
         (StatusCode::BAD_GATEWAY, Some("goodslist_list_not_found"))
     );
-    // Eigene Liste des Benutzers geht vor
     let (s, _) = call(
         &ctx,
         "PATCH",
@@ -706,13 +715,10 @@ async fn goodslist_forwarding() {
     .await;
     assert_eq!(s, StatusCode::OK);
     let (_, v) = call(&ctx, "GET", "/api/v1/shopping", Some(&a), None).await;
-    assert_eq!(
-        (v["list_name"].as_str(), v["own_list"].as_bool()),
-        (Some("Wocheneinkauf"), Some(true))
-    );
-    // Geheimer Code wird nie herausgegeben
-    let (_, v) = call(&ctx, "GET", "/api/v1/settings", Some(&a), None).await;
-    assert_eq!(v["goodslist_code"], "********");
+    assert_eq!(v["list_name"].as_str(), Some("Wocheneinkauf"));
+    // Die Verwaltung der Servereinstellungen gibt es nicht mehr
+    let (s, _) = call(&ctx, "GET", "/api/v1/settings", Some(&a), None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
 
     let (s, v) = call(&ctx, "POST", "/api/v1/shopping", Some(&a), Some(json!({"items": [{"text": "Hokkaido-Kürbis", "amount": "1 kg"}, {"text": "Salz"}, {"text": "  "}]}))).await;
     assert_eq!(s, StatusCode::OK);
@@ -760,10 +766,11 @@ async fn goodslist_forwarding() {
         (StatusCode::OK, Some(url.as_str()))
     );
     assert_eq!(got[1].get("amount"), None);
+    // Nur http(s)-Adressen
     let (s, _) = call(
         &ctx,
         "PATCH",
-        "/api/v1/settings",
+        "/api/v1/me",
         Some(&a),
         Some(json!({"goodslist_url": "ftp://x"})),
     )

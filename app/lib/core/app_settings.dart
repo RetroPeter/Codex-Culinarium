@@ -12,8 +12,10 @@ enum Appearance { system, light, dark }
 
 enum ListMode { list, grid }
 
-/// Einstellungen der App. Darstellung, Sprache und Wochenplan gelten für das Konto und werden
-/// über den Server mit den anderen Geräten abgeglichen; die Listenansicht gilt je Gerät.
+/// Einstellungen der App. Darstellung, Sprache, Wochenplan, Einkauf-Reiter und GoodsList gelten
+/// für das Konto und werden über den Server mit den anderen Geräten abgeglichen (die letzte
+/// Änderung gilt). Listenansicht und „Bildschirm anlassen“ gelten je Gerät.
+/// Ohne Verbindung geänderte Werte merkt sich das Gerät und schickt sie beim nächsten Abgleich.
 class AppSettings extends ChangeNotifier {
   AppSettings._(this._prefs);
 
@@ -33,6 +35,8 @@ class AppSettings extends ChangeNotifier {
   static const _goodsCode = 'goods_code';
   static const _goodsAuthor = 'goods_author';
   static const _bought = 'bought';
+  static const _pendingPrefs = 'pending_prefs';
+  static const _pendingGoods = 'pending_goods';
 
   Appearance get appearance =>
       Appearance.values.firstWhere((a) => a.name == _prefs.getString(_appearance), orElse: () => Appearance.system);
@@ -97,80 +101,117 @@ class AppSettings extends ChangeNotifier {
     await _prefs.setString(_goodsUrl, url.trim());
     await _prefs.setString(_goodsCode, code.trim());
     await _prefs.setString(_goodsAuthor, author.trim());
+    await _prefs.setBool(_pendingGoods, true);
     notifyListeners();
-    // Am Server ablegen, damit die Weboberfläche dieselbe Liste nutzt
-    final repo = _repo;
-    if (repo != null) {
-      unawaited(
-        repo
-            .updateMe(goodslistUrl: url.trim(), goodslistCode: code.trim(), goodslistAuthor: author.trim())
-            .then((_) {}, onError: (_) {}),
-      );
-    }
+    // Abwarten: die Weboberfläche prüft die Liste gleich danach über den Server
+    await _flush();
   }
 
-  /// Beim Anmelden: Werte des Kontos vom Server holen.
-  Future<void> connect(Repository? repo, [User? user]) async {
+  /// Beim Anmelden bzw. Abmelden
+  Future<void> connect(Repository? repo) async {
     _repo = repo;
+    await refresh();
+  }
+
+  /// Abgleich mit dem Konto: erst Gemerktes schicken, dann die Werte der anderen Geräte holen.
+  Future<void> refresh() async {
+    final repo = _repo;
     if (repo == null) return;
-    // GoodsList vom Konto übernehmen, wenn auf dem Gerät noch nichts steht
-    if (user != null && goodsCode.isEmpty && (user.goodslistCode ?? '').isNotEmpty) {
-      await _prefs.setString(_goodsCode, user.goodslistCode!);
-      await _prefs.setString(_goodsUrl, user.goodslistUrl ?? '');
-      await _prefs.setString(_goodsAuthor, user.goodslistAuthor);
-      notifyListeners();
-    }
+    await _flush();
     try {
+      final pending = _pending;
       final p = await repo.preferences();
       var changed = false;
-      if (p['appearance'] is String) {
-        changed |= await _set(_appearance, p['appearance'] as String);
+      for (final key in [_appearance, _language]) {
+        if (p[key] is String && !pending.containsKey(key)) changed |= await _setString(key, p[key] as String);
       }
-      if (p['language'] is String) {
-        changed |= await _set(_language, p['language'] as String);
+      for (final key in [_mealplan, _shopping]) {
+        if (p[key] is bool && !pending.containsKey(key)) changed |= await _setBool(key, p[key] as bool);
       }
-      if (p['mealplan'] is bool && p['mealplan'] != mealplan) {
-        await _prefs.setBool(_mealplan, p['mealplan'] as bool);
-        changed = true;
-      }
-      if (p['shopping'] is bool && p['shopping'] != shoppingTab) {
-        await _prefs.setBool(_shopping, p['shopping'] as bool);
-        changed = true;
-      }
+      if (!(_prefs.getBool(_pendingGoods) ?? false)) changed |= await _pullGoods(await repo.me());
       if (changed) notifyListeners();
     } catch (_) {
-      // Ohne Server bleiben die Werte des Geräts
+      // Ohne Verbindung bleiben die Werte des Geräts
     }
   }
 
-  Future<bool> _set(String key, String value) async {
+  /// GoodsList vom Konto; steht dort noch nichts, bekommt das Konto die Werte des Geräts.
+  Future<bool> _pullGoods(User me) async {
+    final url = me.goodslistUrl ?? '';
+    final code = me.goodslistCode ?? '';
+    if (url.isEmpty && code.isEmpty) {
+      if (goodsUrl.isNotEmpty || goodsCode.isNotEmpty) {
+        await _prefs.setBool(_pendingGoods, true);
+        await _flush();
+      }
+      return false;
+    }
+    var changed = await _setString(_goodsUrl, url);
+    changed |= await _setString(_goodsCode, code);
+    changed |= await _setString(_goodsAuthor, me.goodslistAuthor);
+    return changed;
+  }
+
+  Future<bool> _setString(String key, String value) async {
     if (_prefs.getString(key) == value) return false;
     await _prefs.setString(key, value);
     return true;
   }
 
-  void _sync(Map<String, Object?> changes) {
+  Future<bool> _setBool(String key, bool value) async {
+    if (_prefs.getBool(key) == value) return false;
+    await _prefs.setBool(key, value);
+    return true;
+  }
+
+  /// Noch nicht beim Server angekommene Änderungen
+  Map<String, Object?> get _pending {
+    try {
+      return jsonDecode(_prefs.getString(_pendingPrefs) ?? '{}') as Map<String, Object?>;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _sync(Map<String, Object?> changes) async {
+    await _prefs.setString(_pendingPrefs, jsonEncode({..._pending, ...changes}));
+    await _flush();
+  }
+
+  Future<void> _flush() async {
     final repo = _repo;
     if (repo == null) return;
-    unawaited(repo.patchPreferences(changes).catchError((_) {}));
+    try {
+      final pending = _pending;
+      if (pending.isNotEmpty) {
+        await repo.patchPreferences(pending);
+        await _prefs.remove(_pendingPrefs);
+      }
+      if (_prefs.getBool(_pendingGoods) ?? false) {
+        await repo.updateMe(goodslistUrl: goodsUrl, goodslistCode: goodsCode, goodslistAuthor: goodsAuthor);
+        await _prefs.remove(_pendingGoods);
+      }
+    } catch (_) {
+      // Bleibt gemerkt bis zum nächsten Abgleich
+    }
   }
 
   Future<void> setAppearance(Appearance a) async {
     await _prefs.setString(_appearance, a.name);
     notifyListeners();
-    _sync({'appearance': a.name});
+    unawaited(_sync({'appearance': a.name}));
   }
 
   Future<void> setLanguage(String code) async {
     await _prefs.setString(_language, code);
     notifyListeners();
-    _sync({'language': code});
+    unawaited(_sync({'language': code}));
   }
 
   Future<void> setMealplan(bool on) async {
     await _prefs.setBool(_mealplan, on);
     notifyListeners();
-    _sync({'mealplan': on});
+    unawaited(_sync({'mealplan': on}));
   }
 
   /// Einmal nach „Wecker und Erinnerungen“ gefragt (nur auf diesem Gerät)
@@ -181,7 +222,7 @@ class AppSettings extends ChangeNotifier {
   Future<void> setShoppingTab(bool on) async {
     await _prefs.setBool(_shopping, on);
     notifyListeners();
-    _sync({'shopping': on});
+    unawaited(_sync({'shopping': on}));
   }
 
   Future<void> setListMode(ListMode m) async {

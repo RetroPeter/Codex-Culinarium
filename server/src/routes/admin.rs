@@ -1,4 +1,4 @@
-//! Server-Einstellungen, Protokoll der Verwaltungsaktionen und Sicherungen.
+//! Protokoll der Verwaltungsaktionen und Sicherungen.
 
 use crate::auth::Admin;
 use crate::backup;
@@ -10,25 +10,6 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
-use std::collections::BTreeMap;
-
-/// Erlaubte Einstellungen; geheime Werte werden nie zurückgegeben.
-const SETTINGS: &[(&str, bool)] = &[
-    // Adresse des GoodsList-Servers, z. B. „192.168.178.30:8080“ (ohne http:// wird es ergänzt)
-    ("goodslist_url", false),
-    // Code der gemeinsamen Liste (Benutzer können eine eigene eintragen)
-    ("goodslist_code", true),
-];
-const MAX_SETTING_LEN: usize = 2048;
-
-pub async fn setting(db: &SqlitePool, key: &str) -> ApiResult<Option<String>> {
-    Ok(
-        sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
-            .bind(key)
-            .fetch_optional(db)
-            .await?,
-    )
-}
 
 /// Schreibt einen Protokolleintrag. Ein Fehler hier darf die eigentliche Aktion nicht scheitern lassen.
 pub async fn audit(db: &SqlitePool, user_id: i64, action: &str, detail: impl AsRef<str>) {
@@ -44,25 +25,6 @@ pub async fn audit(db: &SqlitePool, user_id: i64, action: &str, detail: impl AsR
     if let Err(e) = result {
         tracing::warn!("Protokolleintrag fehlgeschlagen: {e}");
     }
-}
-
-pub async fn get_settings(
-    State(state): State<AppState>,
-    _: Admin,
-) -> ApiResult<Json<BTreeMap<&'static str, Option<String>>>> {
-    let mut out = BTreeMap::new();
-    for &(key, secret) in SETTINGS {
-        let value = setting(&state.db, key).await?;
-        out.insert(
-            key,
-            if secret {
-                value.map(|_| "********".to_owned())
-            } else {
-                value
-            },
-        );
-    }
-    Ok(Json(out))
 }
 
 /// „192.168.178.30:8080“ → „http://192.168.178.30:8080“; Schrägstriche am Ende fallen weg.
@@ -82,63 +44,6 @@ pub fn valid_http_url(value: &str) -> bool {
     })
 }
 
-/// Prüft einen Wert, bevor er gespeichert wird.
-fn validate(key: &str, value: &str) -> ApiResult<()> {
-    let ok = match key {
-        "goodslist_url" => valid_http_url(value),
-        _ => true,
-    };
-    if ok {
-        Ok(())
-    } else {
-        Err(ApiError::bad_request("invalid_setting"))
-    }
-}
-
-/// `{"schlüssel": "wert"}` setzt, `{"schlüssel": null}` löscht.
-pub async fn update_settings(
-    State(state): State<AppState>,
-    Admin(admin): Admin,
-    Json(changes): Json<BTreeMap<String, Option<String>>>,
-) -> ApiResult<StatusCode> {
-    let changes: BTreeMap<String, Option<String>> = changes
-        .into_iter()
-        .map(|(k, v)| {
-            let v = if k == "goodslist_url" {
-                v.map(|u| with_scheme(&u))
-            } else {
-                v
-            };
-            (k, v)
-        })
-        .collect();
-    for (key, value) in &changes {
-        if !SETTINGS.iter().any(|(k, _)| k == key) {
-            return Err(ApiError::bad_request("unknown_setting"));
-        }
-        if let Some(v) = value {
-            if v.len() > MAX_SETTING_LEN || v.chars().any(char::is_control) {
-                return Err(ApiError::bad_request("invalid_setting"));
-            }
-            validate(key, v.trim())?;
-        }
-    }
-    let mut tx = state.db.begin().await?;
-    for (key, value) in &changes {
-        match value.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
-            Some(v) => sqlx::query("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-                .bind(key)
-                .bind(v)
-                .execute(&mut *tx)
-                .await?,
-            None => sqlx::query("DELETE FROM settings WHERE key = ?").bind(key).execute(&mut *tx).await?,
-        };
-    }
-    tx.commit().await?;
-    let keys: Vec<&str> = changes.keys().map(String::as_str).collect();
-    audit(&state.db, admin.id, "settings_changed", keys.join(", ")).await;
-    Ok(StatusCode::NO_CONTENT)
-}
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct AuditEntry {

@@ -94,10 +94,6 @@ pub fn app(state: state::AppState) -> Router {
             axum::routing::patch(mealplan::update).delete(mealplan::delete),
         )
         .route("/shopping", get(shopping::status).post(shopping::send))
-        .route(
-            "/settings",
-            get(admin::get_settings).patch(admin::update_settings),
-        )
         .route("/audit-log", get(admin::audit_log))
         .route("/backups", get(admin::backups).post(admin::create_backup))
         .route(

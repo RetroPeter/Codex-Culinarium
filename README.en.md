@@ -59,7 +59,8 @@
   ingredients and sends them later. The name shown in the list is configurable
   (default "Codex Culinarium")
 - **Export and import** of all recipes as a JSON file, in the app even without a server
-- **Appearance:** light (default), dark or system; German and English
+- **Appearance:** light (default), dark or system; German and English. With a server,
+  appearance, language and tabs are the same on all devices
 - **Server:** users with permissions (administrator, editing), login protection, admin
   log, nightly database backup
 
@@ -91,9 +92,9 @@ Create a folder `data` next to `docker-compose.yml`, adjust `user` (UID:GID), th
 ### GoodsList
 
 In the app, enter the GoodsList server address and the list ID under Settings → GoodsList.
-The web interface sends ingredients through the Codex Culinarium server; enter the same
-details in the browser under Settings → GoodsList. An administrator can set a list for
-everyone under Server → GoodsList.
+With a server, these details belong to the account: they are synced to all devices, and the
+web interface uses them to send ingredients through the Codex Culinarium server. Each user
+enters their own list.
 
 ### Security and backup
 
