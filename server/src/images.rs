@@ -8,7 +8,6 @@ use axum::Router;
 use axum::http::{HeaderValue, header};
 use base64::Engine;
 use image::{DynamicImage, ImageFormat, ImageReader};
-use rand::RngCore;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -34,7 +33,7 @@ pub fn valid_name(name: &str) -> bool {
 
 fn new_name() -> String {
     let mut bytes = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut bytes);
+    rand::fill(&mut bytes);
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }
 

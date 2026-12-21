@@ -16,7 +16,6 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 
@@ -30,7 +29,7 @@ pub async fn next_seq(tx: &mut SqliteConnection) -> sqlx::Result<i64> {
 /// Neue eindeutige Kennung (128 Bit, hexadezimal)
 pub fn new_uid() -> String {
     let mut b = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut b);
+    rand::fill(&mut b);
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
