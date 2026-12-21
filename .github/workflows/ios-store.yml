@@ -73,6 +73,7 @@ jobs:
         with:
           p12-filepath: ${{ runner.temp }}/dist.p12
           p12-password: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+      # Je ein App-Store-Profil für die App und die Teilen-Erweiterung
       - id: profile
         uses: apple-actions/download-provisioning-profiles@v7
         with:
@@ -81,18 +82,31 @@ jobs:
           issuer-id: ${{ secrets.APPSTORE_ISSUER_ID }}
           api-key-id: ${{ secrets.APPSTORE_KEY_ID }}
           api-private-key: ${{ secrets.APPSTORE_API_KEY_P8 }}
+      - id: profile_share
+        uses: apple-actions/download-provisioning-profiles@v7
+        with:
+          bundle-id: de.retropeter.codexculinarium.ShareExtension
+          profile-type: IOS_APP_STORE
+          issuer-id: ${{ secrets.APPSTORE_ISSUER_ID }}
+          api-key-id: ${{ secrets.APPSTORE_KEY_ID }}
+          api-private-key: ${{ secrets.APPSTORE_API_KEY_P8 }}
       - name: Signatur einstellen
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           PROFILE: ${{ fromJSON(steps.profile.outputs.profiles)[0].name }}
+          PROFILE_SHARE: ${{ fromJSON(steps.profile_share.outputs.profiles)[0].name }}
         run: |
-          # Nur hier im Lauf: lokal bleibt die automatische Signatur
+          # Nur hier im Lauf: lokal bleibt die automatische Signatur.
+          # Beide Ziele lesen Release.xcconfig; das Profil wählt die Bundle-ID
+          # (aus „de.retropeter.codexculinarium.ShareExtension“ wird „de_retropeter_codexculinarium_ShareExtension“).
           cat >> ios/Flutter/Release.xcconfig <<EOF
           CODE_SIGN_STYLE=Manual
           DEVELOPMENT_TEAM=$TEAM_ID
           CODE_SIGN_IDENTITY=Apple Distribution
           CODE_SIGN_IDENTITY[sdk=iphoneos*]=Apple Distribution
-          PROVISIONING_PROFILE_SPECIFIER=$PROFILE
+          PROFILE_de_retropeter_codexculinarium=$PROFILE
+          PROFILE_de_retropeter_codexculinarium_ShareExtension=$PROFILE_SHARE
+          PROVISIONING_PROFILE_SPECIFIER=\$(PROFILE_\$(PRODUCT_BUNDLE_IDENTIFIER:identifier))
           EOF
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
@@ -106,6 +120,7 @@ jobs:
             <key>provisioningProfiles</key>
             <dict>
               <key>de.retropeter.codexculinarium</key><string>$PROFILE</string>
+              <key>de.retropeter.codexculinarium.ShareExtension</key><string>$PROFILE_SHARE</string>
             </dict>
             <key>uploadSymbols</key><true/>
           </dict>
