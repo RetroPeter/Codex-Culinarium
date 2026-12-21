@@ -291,8 +291,8 @@ ThemeData buildTheme(Palette p, Brightness b) {
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
-        backgroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? p.card : p.soft),
-        foregroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? p.ink : p.muted),
+        backgroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? p.button : p.soft),
+        foregroundColor: WidgetStateProperty.resolveWith((st) => st.contains(WidgetState.selected) ? p.onButton : p.muted),
         side: WidgetStatePropertyAll(BorderSide(color: p.line)),
         textStyle: const WidgetStatePropertyAll(TextStyle(fontFamily: sans, fontSize: 13, fontWeight: FontWeight.w600)),
       ),

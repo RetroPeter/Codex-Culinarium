@@ -228,13 +228,18 @@ class _LoginPageState extends State<LoginPage> {
   );
 }
 
-/// Darstellung und Sprache gleich auf der Anmeldeseite, mittig untereinander
+/// Darstellung und Sprache gleich auf der Anmeldeseite, mittig untereinander.
+/// Hört selbst auf die Einstellungen, damit die Auswahl nach jedem Tipp neu markiert wird.
 class _LookAndLanguage extends StatelessWidget {
   const _LookAndLanguage();
 
   @override
   Widget build(BuildContext context) {
     final st = context.settings;
+    return ListenableBuilder(listenable: st, builder: (context, _) => _build(context, st));
+  }
+
+  Widget _build(BuildContext context, AppSettings st) {
     final l = L.of(context);
     return Column(
       children: [
