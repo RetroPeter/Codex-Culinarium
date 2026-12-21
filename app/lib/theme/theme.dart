@@ -15,6 +15,7 @@ class Palette extends ThemeExtension<Palette> {
     required this.button,
     required this.onButton,
     required this.photo,
+    required this.ok,
   });
 
   /// Seitenhintergrund
@@ -44,6 +45,9 @@ class Palette extends ThemeExtension<Palette> {
   /// Platzhalter ohne Foto
   final Color photo;
 
+  /// Gedämpftes Grün: Server verbunden und abgeglichen
+  final Color ok;
+
   static const navy = Color(0xFF16324F);
   static const parchment = Color(0xFFF1EBDD);
   static const coral = Color(0xFFE07A5F);
@@ -60,6 +64,7 @@ class Palette extends ThemeExtension<Palette> {
     button: navy,
     onButton: parchment,
     photo: Color(0xFFE9DFCB),
+    ok: Color(0xFF2E7D4F),
   );
 
   static const dark = Palette(
@@ -74,6 +79,7 @@ class Palette extends ThemeExtension<Palette> {
     button: parchment,
     onButton: navy,
     photo: Color(0xFF22354D),
+    ok: Color(0xFF7CC79A),
   );
 
   @override
@@ -95,6 +101,7 @@ class Palette extends ThemeExtension<Palette> {
       button: m(button, other.button),
       onButton: m(onButton, other.onButton),
       photo: m(photo, other.photo),
+      ok: m(ok, other.ok),
     );
   }
 }

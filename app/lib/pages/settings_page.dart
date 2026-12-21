@@ -11,6 +11,7 @@ import 'about_page.dart';
 import 'admin_pages.dart';
 import 'conflicts_page.dart';
 import 'login_page.dart';
+import 'recipes_page.dart' show syncLook;
 import '../data/kitchen.dart';
 import 'package:intl/intl.dart';
 
@@ -145,10 +146,9 @@ class SettingsPage extends StatelessWidget {
                 _Card(
                   children: [
                     ListTile(
-                      leading: Icon(switch (kitchen.syncState) {
-                        SyncState.idle => Icons.cloud_done_outlined,
-                        SyncState.running => Icons.cloud_sync_outlined,
-                        _ => Icons.cloud_off_outlined,
+                      leading: Builder(builder: (context) {
+                        final (icon, color) = syncLook(kitchen.syncState, p);
+                        return Icon(icon, color: color);
                       }),
                       title: Text(switch (kitchen.syncState) {
                         SyncState.idle => l.syncDone,

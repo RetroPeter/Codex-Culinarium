@@ -432,6 +432,14 @@ class _Grid extends StatelessWidget {
 }
 
 /// Wolke oben: Stand des Abgleichs; Antippen gleicht sofort ab. Ohne Server unsichtbar.
+/// Symbol und Farbe des Abgleichs: grün verbunden, marineblau läuft, grau nicht erreichbar, rot Fehler
+(IconData, Color) syncLook(SyncState state, Palette p) => switch (state) {
+  SyncState.idle => (Icons.cloud_done_outlined, p.ok),
+  SyncState.running => (Icons.cloud_sync_outlined, p.ink),
+  SyncState.offline || SyncState.off => (Icons.cloud_off_outlined, p.muted),
+  SyncState.error => (Icons.cloud_off_outlined, p.accentText),
+};
+
 class SyncButton extends StatelessWidget {
   const SyncButton({super.key});
 
@@ -443,12 +451,13 @@ class SyncButton extends StatelessWidget {
     return ListenableBuilder(
       listenable: k,
       builder: (context, _) {
-        final (IconData icon, String tip, Color? color) = switch (k.syncState) {
-          SyncState.off => (Icons.cloud_off_outlined, '', null),
-          SyncState.running => (Icons.cloud_sync_outlined, l.syncRunning, p.muted),
-          SyncState.idle => (Icons.cloud_done_outlined, l.syncDone, p.muted),
-          SyncState.offline => (Icons.cloud_off_outlined, l.syncOffline, p.muted),
-          SyncState.error => (Icons.cloud_off_outlined, l.syncError(k.lastError ?? ''), p.accentText),
+        final (icon, color) = syncLook(k.syncState, p);
+        final tip = switch (k.syncState) {
+          SyncState.off => '',
+          SyncState.running => l.syncRunning,
+          SyncState.idle => l.syncDone,
+          SyncState.offline => l.syncOffline,
+          SyncState.error => l.syncError(k.lastError ?? ''),
         };
         if (k.syncState == SyncState.off) return const SizedBox.shrink();
         return IconButton(
