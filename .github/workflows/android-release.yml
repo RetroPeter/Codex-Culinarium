@@ -1,0 +1,78 @@
+name: Android-Release
+
+# Release-Tag vX.Y.Z -> signierte APK und SHA256SUMS am öffentlichen GitHub-Release des Tags.
+# Ein Release auf GitHub zu veröffentlichen legt den Tag an und startet damit diesen Lauf.
+# Version und Build-Nummer stehen in app/pubspec.yaml. Braucht vier Secrets:
+# ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tag, Version und Schlüssel prüfen
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | sed -E 's/version: *([0-9]+\.[0-9]+\.[0-9]+).*/\1/')
+          # Eine falsch beschriftete APK wäre schlimmer als ein abgebrochener Lauf
+          if [ "${GITHUB_REF_NAME#v}" != "$VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME passt nicht zur Version $VERSION in app/pubspec.yaml"; exit 1
+          fi
+          # Ohne Schlüssel würde Gradle still mit dem Debug-Schlüssel signieren
+          for NAME in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "$(printenv "$NAME")" ]; then echo "::error::Secret $NAME fehlt"; exit 1; fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          if ! keytool -list -keystore "$RUNNER_TEMP/release.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Keystore lässt sich nicht öffnen oder enthält den Alias nicht: Secrets prüfen"; exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - run: flutter pub get
+      - name: APK bauen und signieren
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+        run: flutter build apk --release
+      - name: Signatur prüfen, Prüfsumme bilden
+        run: |
+          rm -f "$RUNNER_TEMP/release.jks"
+          mkdir dist
+          APK="Codex-Culinarium-$VERSION.apk"
+          mv build/app/outputs/flutter-apk/app-release.apk "dist/$APK"
+          CERT=$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "dist/$APK")
+          if echo "$CERT" | grep -q "CN=Android Debug"; then
+            echo "::error::APK ist mit dem Debug-Schlüssel signiert"; exit 1
+          fi
+          echo "$CERT" | grep "SHA-256"
+          (cd dist && sha256sum "$APK" > SHA256SUMS)
+      - name: An das Release hängen
+        run: |
+          # Meist gibt es das Release schon: es zu veröffentlichen hat den Tag angelegt.
+          # Ein allein gepushter Tag bekommt sein Release hier.
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "Codex Culinarium $VERSION" --generate-notes
+          fi
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber

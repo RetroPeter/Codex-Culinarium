@@ -145,10 +145,12 @@ manuell über „Run workflow“. Vorher laufen `cargo clippy` (Warnungen gelten
 und `cargo test`. Das Image wird unter `ghcr.io/retropeter/codex-culinarium` mit `latest` und
 der Versionsnummer veröffentlicht.
 
-Die Apps entstehen nur auf Knopfdruck („Run workflow“):
+Die Android-App entsteht mit jedem Release: `android-release.yml` baut die signierte APK und
+hängt sie mit Prüfsumme an das Release, sobald es veröffentlicht wird.
+
+Die iOS-Apps entstehen nur auf Knopfdruck („Run workflow“):
 
 - `ios.yml`: unsignierte IPA zum Testen
-- `android-store.yml`: signiertes App-Bundle (AAB) für Google Play
 - `ios-store.yml`: signierte IPA für den App Store, wahlweise direkt zu TestFlight
 
 Schlüssel und Zertifikate liegen als Repository-Secrets bei GitHub, nie im Repo.
@@ -198,8 +200,8 @@ docs/                    Logo
 
 ## Zweckbestimmung
 
-Codex Culinarium ist ein kostenloses, nicht-kommerzielles Open-Source-Projekt. Die Apps in
-App Store und Google Play sind ebenfalls kostenlos, ohne Werbung und ohne In-App-Käufe.
+Codex Culinarium ist ein kostenloses, nicht-kommerzielles Open-Source-Projekt. Die Apps (iOS
+im App Store, Android als APK am Release) sind ebenfalls kostenlos, ohne Werbung und ohne In-App-Käufe.
 Fehler bitte über die [Issues](https://github.com/RetroPeter/Codex-Culinarium/issues) melden.
 
 ## Unterstützen

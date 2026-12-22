@@ -396,6 +396,9 @@ class _Grid extends StatelessWidget {
       itemBuilder: (context, i) {
         final r = items[i];
         final p = context.pal;
+        // Der Titel belegt immer zwei Zeilen, damit alle Fotos gleich hoch sind
+        final title = Theme.of(context).textTheme.titleSmall!;
+        final titleHeight = MediaQuery.textScalerOf(context).scale(title.fontSize!) * (title.height ?? 1.2) * 2;
         return InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: () => onOpen(r),
@@ -421,7 +424,10 @@ class _Grid extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 7),
-              Text(r.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall),
+              SizedBox(
+                height: titleHeight,
+                child: Text(r.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: title),
+              ),
               Text(metaLine(context, r), style: Theme.of(context).textTheme.bodySmall, maxLines: 1),
             ],
           ),

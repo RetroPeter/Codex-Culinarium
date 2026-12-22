@@ -135,10 +135,12 @@ manually via "Run workflow". `cargo clippy` (warnings are errors) and `cargo tes
 first. The image is published as `ghcr.io/retropeter/codex-culinarium` with `latest` and the
 version number.
 
-The apps are only built on demand ("Run workflow"):
+The Android app is built with every release: `android-release.yml` builds the signed APK and
+attaches it with a checksum to the release as soon as it is published.
+
+The iOS apps are only built on demand ("Run workflow"):
 
 - `ios.yml`: unsigned IPA for testing
-- `android-store.yml`: signed app bundle (AAB) for Google Play
 - `ios-store.yml`: signed IPA for the App Store, optionally straight to TestFlight
 
 Keys and certificates are stored as repository secrets on GitHub, never in the repo.
@@ -170,8 +172,8 @@ CULINARIUM_TEST_URL=http://127.0.0.1:4040 flutter test
 
 ## Purpose
 
-Codex Culinarium is a free, non-commercial open-source project. The apps on the App Store and
-Google Play are free as well, with no ads and no in-app purchases. Please report bugs via
+Codex Culinarium is a free, non-commercial open-source project. The apps (iOS on the
+App Store, Android as an APK on the release) are free as well, with no ads and no in-app purchases. Please report bugs via
 the [issues](https://github.com/RetroPeter/Codex-Culinarium/issues).
 
 ## Support
