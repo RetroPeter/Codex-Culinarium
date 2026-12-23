@@ -169,6 +169,9 @@ class LEn extends L {
       'Unencrypted http only works on the local network. Use https, or connect via VPN and use the local address.';
 
   @override
+  String get errWrongServer => 'This is not a Codex Culinarium server.';
+
+  @override
   String get errCertificate =>
       'The certificate of this server is not trusted. For safety, the app does not fall back to http in this case.';
 
@@ -190,6 +193,9 @@ class LEn extends L {
 
   @override
   String get errInvalidFile => 'The file is not a recipe backup.';
+
+  @override
+  String get errWrongGoodslist => 'This is not a GoodsList server.';
 
   @override
   String get errGoodslistMissing => 'GoodsList has not been set up yet.';

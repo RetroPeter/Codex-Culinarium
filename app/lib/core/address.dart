@@ -30,26 +30,62 @@ List<String> serverCandidates(String raw) {
   return ['https://$t', if (httpAllowed('http://$t')) 'http://$t'];
 }
 
-/// Die erste Adresse, unter der [path] antwortet; eine einzige wird ohne Probe genommen.
+/// Die erste Adresse, unter der [path] passend antwortet ([accept]); eine einzige wird ohne Probe genommen.
+/// Antwortet nur etwas anderes, kommt diese Adresse zurück, und der Aufrufer meldet den falschen Server.
 /// Ein ungültiges Zertifikat ist nie ein Grund, auf http auszuweichen.
-Future<String> findServer(String raw, String path) async {
+Future<String> findServer(String raw, String path, {bool Function(Object? data)? accept}) async {
   final candidates = serverCandidates(raw);
   if (candidates.isEmpty || (Uri.tryParse(candidates.first)?.host.isEmpty ?? true)) throw ApiException('invalid_url');
   if (candidates.length == 1) return candidates.single;
+  String? other;
   for (final url in candidates) {
     final dio = Dio(BaseOptions(connectTimeout: _probeTime, receiveTimeout: _probeTime, followRedirects: false));
     try {
-      await dio.get<Object>('$url$path').timeout(_probeTime);
-      return url;
+      final r = await dio.get<Object?>('$url$path').timeout(_probeTime);
+      if (accept == null || accept(r.data)) return url;
+      other ??= url;
     } on DioException catch (e) {
       if (untrustedCertificate(e)) throw ApiException('certificate_untrusted');
+      if (e.response != null || e.error is FormatException) other ??= url;
     } on TimeoutException {
       // Keine Antwort: nächste Adresse
     } finally {
       dio.close(force: true);
     }
   }
-  throw ApiException('network');
+  return other ?? (throw ApiException('network'));
+}
+
+/// Meldet sich dort GoodsList? Seit 1.5.6 nennt der Server seinen Namen, ältere erkennt man an `words_hash`.
+/// Dieselbe Regel steht im Server (`shopping::is_goodslist`).
+bool isGoodsList(Object? info) =>
+    info is Map &&
+    (info.containsKey('name')
+        ? info['name'] == 'GoodsList'
+        : info['version'] is String && info['words_hash'] is String);
+
+/// Läuft vor jeder Anfrage mit Listencode, damit der nie an einen fremden Server geht.
+Future<void> requireGoodsList(String url) async {
+  if (!httpAllowed(url)) throw ApiException('https_required');
+  final dio = Dio(BaseOptions(connectTimeout: _probeTime, receiveTimeout: _probeTime, followRedirects: false));
+  try {
+    final r = await dio.get<Object?>('$url/info').timeout(_probeTime);
+    if (!isGoodsList(r.data)) throw ApiException('wrong_goodslist');
+  } on DioException catch (e) {
+    if (untrustedCertificate(e)) throw ApiException('certificate_untrusted');
+    throw ApiException(foreignAnswer(e) ? 'wrong_goodslist' : 'goodslist_unreachable');
+  } on TimeoutException {
+    throw ApiException('goodslist_unreachable');
+  } finally {
+    dio.close(force: true);
+  }
+}
+
+/// Kam die Antwort von etwas anderem als dem gesuchten Server? 403, 429 und 5xx schickt auch der eigene
+/// (nur Heimnetz, zu viele Versuche) oder sein Proxy.
+bool foreignAnswer(DioException e) {
+  final status = e.response?.statusCode;
+  return status == null ? e.error is FormatException : status < 500 && status != 403 && status != 429;
 }
 
 /// Selbst ausgestellt, abgelaufen oder für einen anderen Namen

@@ -28,44 +28,80 @@ struct Target {
 /// So lange darf https beim Ausprobieren schweigen
 const PROBE_TIME: Duration = Duration::from_secs(4);
 
-/// Prüft eine eingegebene GoodsList-Adresse. Ohne http(s):// gilt https; im lokalen Netz nur,
-/// wenn dort https antwortet, sonst http. Ein ungültiges Zertifikat ist nie ein Grund für http.
+/// Prüft eine eingegebene GoodsList-Adresse. Ohne http(s):// erst https, dann http (nur lokal).
+/// Ein ungültiges Zertifikat ist nie ein Grund für http. Meldet sich dort etwas anderes als
+/// GoodsList, wird die Adresse abgelehnt; antwortet niemand, gilt sie trotzdem.
 pub async fn find_server(state: &AppState, raw: &str) -> ApiResult<String> {
     let t = raw.trim().trim_end_matches('/');
     if t.is_empty() {
         return Ok(String::new());
     }
-    let typed = t.contains("://");
-    let url = if typed {
-        t.to_owned()
+    let mut candidates = if t.contains("://") {
+        vec![t.to_owned()]
     } else {
-        format!("https://{t}")
+        vec![format!("https://{t}"), format!("http://{t}")]
     };
-    if !valid_http_url(&url) {
+    if !valid_http_url(&candidates[0]) {
         return Err(ApiError::bad_request("invalid_url"));
     }
-    if typed {
-        return if http_allowed(&url) {
-            Ok(url)
-        } else {
-            Err(ApiError::bad_request("https_required"))
-        };
+    candidates.retain(|url| http_allowed(url));
+    let Some(fallback) = candidates.last().cloned() else {
+        return Err(ApiError::bad_request("https_required"));
+    };
+    let mut foreign = None;
+    for url in candidates {
+        match require_goodslist(state, &url).await {
+            Ok(()) => return Ok(url),
+            Err(e) if e.code == "goodslist_unreachable" => {}
+            Err(e) if e.code == "wrong_goodslist" => foreign = Some(e),
+            Err(e) => return Err(e),
+        }
     }
-    let http = format!("http://{t}");
-    if !http_allowed(&http) {
-        return Ok(url);
-    }
-    let answer = state
+    foreign.map_or(Ok(fallback), Err)
+}
+
+/// Läuft unter der Adresse wirklich GoodsList? Fragt ohne Listencode, damit der nie an einen
+/// fremden Server geht.
+async fn require_goodslist(state: &AppState, base: &str) -> ApiResult<()> {
+    let wrong = || ApiError::bad_request("wrong_goodslist");
+    let res = state
         .http
-        .get(format!("{url}/info"))
+        .get(format!("{base}/info"))
         .timeout(PROBE_TIME)
         .send()
         .await
-        .and_then(reqwest::Response::error_for_status);
-    match answer {
-        Ok(_) => Ok(url),
-        Err(e) if untrusted_certificate(&e) => Err(ApiError::bad_request("certificate_untrusted")),
-        Err(_) => Ok(http),
+        .map_err(|e| {
+            if untrusted_certificate(&e) {
+                ApiError::bad_request("certificate_untrusted")
+            } else {
+                unreachable()
+            }
+        })?;
+    match res.status().as_u16() {
+        200 => {}
+        // Auch ein echter GoodsList-Server (oder sein Proxy) kann gerade so antworten
+        403 | 429 | 500.. => return Err(unreachable()),
+        _ => return Err(wrong()),
+    }
+    let info: serde_json::Value = res.json().await.map_err(|e| {
+        if e.is_decode() {
+            wrong()
+        } else {
+            unreachable()
+        }
+    })?;
+    if is_goodslist(&info) {
+        Ok(())
+    } else {
+        Err(wrong())
+    }
+}
+
+/// Seit 1.5.6 nennt GoodsList seinen Namen; ältere Server verraten sich durch `words_hash`.
+fn is_goodslist(info: &serde_json::Value) -> bool {
+    match info.get("name") {
+        Some(name) => name == "GoodsList",
+        None => info["version"].is_string() && info["words_hash"].is_string(),
     }
 }
 
@@ -119,6 +155,7 @@ pub async fn status(State(state): State<AppState>, user: CurrentUser) -> ApiResu
         }
         Err(e) => return Err(e),
     };
+    require_goodslist(&state, &t.base).await?;
     let res = state
         .http
         .get(format!("{}/list", t.base))
@@ -188,6 +225,7 @@ pub async fn send(
         return Err(ApiError::bad_request("invalid_items"));
     }
     let t = target(&state, user.id).await?;
+    require_goodslist(&state, &t.base).await?;
     let author: String = sqlx::query_scalar("SELECT goodslist_author FROM users WHERE id = ?")
         .bind(user.id)
         .fetch_one(&state.db)
@@ -239,6 +277,23 @@ pub async fn send(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recognizes_goodslist() {
+        let ok = |v| is_goodslist(&v);
+        assert!(ok(serde_json::json!({"name": "GoodsList"})));
+        assert!(ok(
+            serde_json::json!({"version": "1.5.5", "words_hash": "ab"})
+        ));
+        for v in [
+            serde_json::json!({"name": "Cartarium Server", "version": "1", "words_hash": "ab"}),
+            serde_json::json!({"version": "1.5.5"}),
+            serde_json::json!([]),
+            serde_json::json!("GoodsList"),
+        ] {
+            assert!(!ok(v));
+        }
+    }
 
     #[test]
     fn shapes_items() {

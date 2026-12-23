@@ -117,7 +117,8 @@ Neben `docker-compose.yml` einen Ordner `data` anlegen, `user` (UID:GID) anpasse
 In der App unter Einstellungen → GoodsList die Adresse des GoodsList-Servers und die Listen-ID
 eintragen. Mit Server gelten die Angaben für das Konto: Sie werden mit allen Geräten
 abgeglichen, und die Weboberfläche schickt die Zutaten damit über den Codex-Culinarium-Server.
-Jeder Benutzer trägt seine eigene Liste ein.
+Jeder Benutzer trägt seine eigene Liste ein. Listen-ID und Zutaten gehen nur an Adressen, unter
+denen sich wirklich GoodsList meldet.
 
 ### Sicherheit und Sicherung
 

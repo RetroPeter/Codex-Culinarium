@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:codex_culinarium/core/address.dart';
 import 'package:codex_culinarium/core/api.dart';
+import 'package:codex_culinarium/data/kitchen.dart';
+import 'package:codex_culinarium/data/storage_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -69,6 +71,109 @@ void main() {
     await tls.close(force: true);
     await mute.close();
     await dir.delete(recursive: true);
+  });
+
+  test('Nur ein Codex Culinarium Server wird angenommen, vorher gehen keine Zugangsdaten raus', () async {
+    final seen = <String>[];
+    Future<HttpServer> server(int status, String type, String body) async {
+      final s = await HttpServer.bind('127.0.0.1', 0);
+      s.listen((r) async {
+        seen.add('${r.method} ${r.uri.path} ${r.headers.value('authorization') ?? ''}'.trim());
+        await r.drain<void>();
+        r.response
+          ..statusCode = status
+          ..headers.contentType = ContentType.parse(type)
+          ..write(body);
+        await r.response.close();
+      });
+      addTearDown(() => s.close(force: true));
+      return s;
+    }
+
+    Matcher code(String c) => throwsA(isA<ApiException>().having((e) => e.code, 'code', c));
+    const path = '/api/v1/system';
+    Future<Map<String, dynamic>> open(String raw) async =>
+        Api(await findServer(raw, path, accept: Api.isCulinarium)).system();
+
+    final own = await server(200, 'application/json', '{"name":"Codex Culinarium Server","version":"1.0.10"}');
+    expect((await open('127.0.0.1:${own.port}'))['version'], '1.0.10');
+
+    seen.clear();
+    for (final (status, type, body) in [
+      (200, 'application/json', '{"name":"Cartarium Server","version":"1.0.12","setup_required":false}'),
+      (200, 'application/json', '{"items":[]}'),
+      (200, 'application/json', '[]'),
+      (200, 'application/json', 'kaputt'),
+      (200, 'text/html', '<html></html>'),
+      (301, 'text/html', ''),
+      (404, 'application/json', '{"code":"not_found"}'),
+    ]) {
+      final s = await server(status, type, body);
+      final reason = '$status $body';
+      await expectLater(open('127.0.0.1:${s.port}'), code('wrong_server'), reason: reason);
+      final api = Api('http://127.0.0.1:${s.port}')..useTokens(const Tokens('geheim', 'r'));
+      await expectLater(api.get<Object>('/me'), code('wrong_server'), reason: reason);
+      await expectLater(api.upload<Object>('/images', [1]), code('wrong_server'), reason: reason);
+      await expectLater(api.signIn('/auth/login', {'password': 'x'}), code('wrong_server'), reason: reason);
+    }
+    expect(seen.toSet(), {'GET $path'});
+
+    final busy = await server(503, 'text/plain', '');
+    await expectLater(open('http://127.0.0.1:${busy.port}'), code('http_503'));
+    final free = await ServerSocket.bind('127.0.0.1', 0);
+    final port = free.port;
+    await free.close();
+    await expectLater(open('127.0.0.1:$port'), code('network'));
+  });
+
+  test('Listencode und Zutaten gehen nur an GoodsList', () async {
+    final seen = <String>[];
+    Future<String> server(int status, String body) async {
+      final s = await HttpServer.bind('127.0.0.1', 0);
+      s.listen((r) async {
+        seen.add('${r.method} ${r.uri.path} ${r.headers.value('x-goodslist-list')}');
+        await r.drain<void>();
+        r.response
+          ..statusCode = status
+          ..headers.contentType = ContentType.json
+          ..write(r.uri.path == '/items' ? '{"created":[{"id":1}],"skipped":0}' : body);
+        await r.response.close();
+      });
+      addTearDown(() => s.close(force: true));
+      return 'http://127.0.0.1:${s.port}';
+    }
+
+    Matcher code(String c) => throwsA(isA<ApiException>().having((e) => e.code, 'code', c));
+    final k = await Kitchen.withFiles(await LocalFiles.at(await Directory.systemTemp.createTemp('rz-goods')));
+    var url = '';
+    k.goodsTarget = () => GoodsTarget(url, 'geheim', 'Test');
+
+    for (final (status, body) in [
+      (200, '{"name":"Cartarium Server","version":"1","words_hash":"ab"}'),
+      (200, '{"version":"1.5.5"}'),
+      (200, '<html></html>'),
+      (302, ''),
+      (404, '{}'),
+    ]) {
+      url = await server(status, body);
+      await expectLater(k.sendToShopping([('Mehl', '')]), code('wrong_goodslist'), reason: '$status $body');
+    }
+    expect(k.pendingShopping, 0);
+
+    // Nicht erreichbar: merken und erst nachsenden, wenn sich GoodsList meldet
+    url = await server(503, '');
+    expect(await k.sendToShopping([('Mehl', '1 kg')]), (0, 0, 1));
+    url = await server(200, '{}');
+    expect(await k.flushShopping(), 0);
+    expect(k.pendingShopping, 1);
+    expect(seen.toSet(), {'GET /info null'});
+    url = await server(200, '{"name":"GoodsList"}');
+    expect(await k.flushShopping(), 1);
+    expect(seen.last, 'POST /items geheim');
+
+    // Server vor 1.5.6
+    url = await server(200, '{"version":"1.5.5","words_hash":"ab"}');
+    expect(await k.sendToShopping([('Salz', '')]), (1, 0, 0));
   });
 
   test('Api schickt nichts unverschlüsselt ins Internet', () async {

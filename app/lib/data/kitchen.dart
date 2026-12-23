@@ -637,7 +637,7 @@ class Kitchen extends ChangeNotifier {
   }
 
   Future<(int, int)> _postGoods(GoodsTarget t, List<(String, String)> items) async {
-    if (!httpAllowed(t.url)) throw ApiException('https_required');
+    await requireGoodsList(t.url);
     final dio = Dio(
       BaseOptions(
         baseUrl: t.url.replaceAll(RegExp(r'/+$'), ''),
@@ -749,6 +749,13 @@ class Kitchen extends ChangeNotifier {
     _changed();
   }
 
+  /// Gleicher Inhalt hier und dort, etwa nach einem Serverwechsel: dann gibt es nichts zu fragen
+  static bool _sameContent(Json? server, Recipe mine) {
+    if (server == null) return false;
+    final there = Recipe.fromJson({'nutrition': mine.nutrition?.toJson(), ...server});
+    return jsonEncode(there.contentJson()) == jsonEncode(mine.contentJson());
+  }
+
   /// Serverfassung übernehmen (Persönliches bleibt, falls hier noch nicht abgeglichen)
   void _adopt(Json server, int version) {
     final old = _recipes[(server['uid'] ?? server['id']).toString()];
@@ -842,8 +849,11 @@ class Kitchen extends ChangeNotifier {
             ..dirty = false;
         }
       } on ApiException catch (e) {
-        if (e.code == 'conflict') {
-          _conflicts[id] = (e.data?['server'] as Json?, (e.data?['server'] as Json?)?['version'] as int? ?? s.version);
+        final server = e.data?['server'] as Json?;
+        if (e.code == 'conflict' && !s.deleted && _sameContent(server, s.recipe)) {
+          _adopt(server!, server['version'] as int? ?? s.version);
+        } else if (e.code == 'conflict') {
+          _conflicts[id] = (server, server?['version'] as int? ?? s.version);
         } else if (e.status == 400) {
           // Der Server lehnt den Inhalt ab: nicht endlos neu versuchen, aber hier behalten
           s.dirty = false;
@@ -900,6 +910,10 @@ class Kitchen extends ChangeNotifier {
       final id = server['uid'] as String;
       final version = server['version'] as int? ?? 1;
       final local = _recipes[id];
+      if (local != null && !local.deleted && _sameContent(server, local.recipe)) {
+        _adopt(server, version);
+        continue;
+      }
       if (local != null && local.dirty && local.version != version) {
         // Hier und dort geändert: nachfragen
         _conflicts[id] = (server, version);

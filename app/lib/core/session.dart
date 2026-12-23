@@ -56,14 +56,14 @@ class Session extends ChangeNotifier {
   Future<void> _restore() async {
     final url = fixedServer ? Uri.base.origin : serverUrl;
     if (url == null) return;
-    _connectTo(url);
+    _api = _apiFor(url);
     final refresh = await _secure.read(key: _refreshKey);
     if (refresh == null) return;
     _api!.useTokens(Tokens(await _secure.read(key: _accessKey) ?? '', refresh));
     try {
       await refreshAccount();
     } on ApiException catch (e) {
-      // Ohne Antwort (kein Netz, http gesperrt, Zertifikat) oder bei Serverfehler: mit der gespeicherten Anmeldung weiterarbeiten
+      // Ohne Antwort (kein Netz, http gesperrt, Zertifikat, fremder Server) oder bei Serverfehler: mit der gespeicherten Anmeldung weiterarbeiten
       if ((e.status ?? 500) >= 500) {
         final raw = _prefs.getString(_lastUserKey);
         if (raw != null) _user = User.fromJson(jsonDecode(raw) as Json);
@@ -87,15 +87,13 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _connectTo(String url) {
-    _api = Api(
-      url,
-      onTokens: _storeTokens,
-      onSignedOut: () {
-        unawaited(_forget().whenComplete(notifyListeners));
-      },
-    );
-  }
+  Api _apiFor(String url) => Api(
+    url,
+    onTokens: _storeTokens,
+    onSignedOut: () {
+      unawaited(_forget().whenComplete(notifyListeners));
+    },
+  );
 
   Future<void> _storeTokens(Tokens? t) async {
     if (t == null) return _forget();
@@ -110,11 +108,12 @@ class Session extends ChangeNotifier {
     await _secure.delete(key: _accessKey);
   }
 
-  /// Prüft eine Server-Adresse und merkt sie sich.
+  /// Prüft eine Server-Adresse und merkt sie sich, wenn dort ein Codex Culinarium Server läuft.
   Future<SystemInfo> connect(String url) async {
-    final normalized = fixedServer ? url : await findServer(url, '/api/v1/system');
-    _connectTo(normalized);
-    _system = SystemInfo.fromJson(await api.request<Json>('GET', '/system', auth: false));
+    final normalized = fixedServer ? url : await findServer(url, '/api/v1/system', accept: Api.isCulinarium);
+    final api = _apiFor(normalized);
+    _system = SystemInfo.fromJson(await api.system());
+    _api = api;
     if (!fixedServer) await _prefs.setString(_serverKey, normalized);
     notifyListeners();
     return _system!;
@@ -136,7 +135,7 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> refreshAccount() async {
-    _system ??= SystemInfo.fromJson(await api.request<Json>('GET', '/system', auth: false));
+    _system ??= SystemInfo.fromJson(await api.system());
     final user = User.fromJson(await api.get<Json>('/me'));
     _user = user;
     await _prefs.setString(_lastUserKey, jsonEncode(user.toJson()));

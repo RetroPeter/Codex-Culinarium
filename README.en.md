@@ -108,7 +108,8 @@ Create a folder `data` next to `docker-compose.yml`, adjust `user` (UID:GID), th
 In the app, enter the GoodsList server address and the list ID under Settings → GoodsList.
 With a server, these details belong to the account: they are synced to all devices, and the
 web interface uses them to send ingredients through the Codex Culinarium server. Each user
-enters their own list.
+enters their own list. The list ID and ingredients are only sent to addresses where GoodsList
+actually responds.
 
 ### Security and backup
 

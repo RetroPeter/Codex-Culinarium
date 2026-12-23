@@ -1,5 +1,6 @@
-import 'dart:typed_data';
+import 'dart:isolate';
 
+import 'package:flutter/foundation.dart' show Uint8List, kIsWeb;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -9,18 +10,27 @@ import '../data/kitchen.dart';
 import '../l10n/app_localizations.dart';
 import 'format.dart';
 import 'models.dart';
+import 'pdf_font.dart';
 
 /// Rezeptblatt über den Druckdialog des Systems; dort lässt es sich auch als PDF sichern.
 Future<void> printRecipe(Recipe r, {required Kitchen kitchen, required L l, double factor = 1}) async {
   final bytes = await recipePdf(r, kitchen: kitchen, l: l, factor: factor);
-  await Printing.layoutPdf(name: r.name, onLayout: (_) => bytes);
+  // Im Browser druckt der Browser selbst; in der App geht jede Seite als Bild an den Drucker
+  final Uint8List pages;
+  if (kIsWeb) {
+    pages = bytes;
+  } else {
+    final images = [await for (final page in Printing.raster(bytes, dpi: 300)) await page.toPng()];
+    pages = await Isolate.run(() => pagesAsPdf(images));
+  }
+  await Printing.layoutPdf(name: r.name, onLayout: (_) => pages);
 }
 
 /// Rezeptblatt (DIN A4) als PDF, mit den gerade eingestellten Mengen
 Future<Uint8List> recipePdf(Recipe r, {required Kitchen kitchen, required L l, double factor = 1}) async {
-  final serif = pw.Font.ttf(await rootBundle.load('assets/fonts/Fraunces-600.ttf'));
-  final sans = pw.Font.ttf(await rootBundle.load('assets/fonts/InstrumentSans-400.ttf'));
-  final bold = pw.Font.ttf(await rootBundle.load('assets/fonts/InstrumentSans-600.ttf'));
+  final serif = PrintFont(await rootBundle.load('assets/fonts/Fraunces-600.ttf'));
+  final sans = PrintFont(await rootBundle.load('assets/fonts/InstrumentSans-400.ttf'));
+  final bold = PrintFont(await rootBundle.load('assets/fonts/InstrumentSans-600.ttf'));
   final photo = r.image == null ? null : await kitchen.imageBytes(r.image!);
 
   const ink = PdfColor.fromInt(0xFF16324F);
@@ -55,7 +65,7 @@ Future<Uint8List> recipePdf(Recipe r, {required Kitchen kitchen, required L l, d
           pw.Padding(
             padding: const pw.EdgeInsets.only(top: 6, bottom: 2),
             child: pw.Text(
-              section,
+              printable(section),
               style: pw.TextStyle(font: bold, fontSize: 10, color: accent),
             ),
           ),
@@ -74,13 +84,11 @@ Future<Uint8List> recipePdf(Recipe r, {required Kitchen kitchen, required L l, d
             pw.SizedBox(
               width: 62,
               child: pw.Text(
-                amountText(i, factor, decimal: l.decimal),
+                printable(amountText(i, factor, decimal: l.decimal)),
                 style: pw.TextStyle(font: bold, fontSize: 10),
               ),
             ),
-            pw.Expanded(
-              child: pw.Text(i.note.isEmpty ? i.food : '${i.food}, ${i.note}', style: const pw.TextStyle(fontSize: 10)),
-            ),
+            pw.Expanded(child: pw.Text(printable(foodText(i)), style: const pw.TextStyle(fontSize: 10))),
           ],
         ),
       ),
@@ -108,17 +116,17 @@ Future<Uint8List> recipePdf(Recipe r, {required Kitchen kitchen, required L l, d
       ),
       build: (ctx) => [
         pw.Text(
-          r.name,
+          printable(r.name),
           style: pw.TextStyle(font: serif, fontSize: 24, color: ink),
         ),
         if (r.description.isNotEmpty)
           pw.Padding(
             padding: const pw.EdgeInsets.only(top: 4),
-            child: pw.Text(r.description, style: const pw.TextStyle(fontSize: 10.5, color: muted)),
+            child: pw.Text(printable(r.description), style: const pw.TextStyle(fontSize: 10.5, color: muted)),
           ),
         pw.Padding(
           padding: const pw.EdgeInsets.only(top: 6, bottom: 10),
-          child: pw.Text(meta, style: const pw.TextStyle(fontSize: 9.5, color: muted)),
+          child: pw.Text(printable(meta), style: const pw.TextStyle(fontSize: 9.5, color: muted)),
         ),
         if (r.nutrition != null)
           pw.Padding(
@@ -168,11 +176,16 @@ Future<Uint8List> recipePdf(Recipe r, {required Kitchen kitchen, required L l, d
                     style: pw.TextStyle(font: serif, fontSize: 11, color: accent),
                   ),
                 ),
-                pw.Expanded(child: pw.Text(s.text, style: const pw.TextStyle(fontSize: 10.5, lineSpacing: 2))),
+                pw.Expanded(
+                  child: pw.Text(printable(s.text), style: const pw.TextStyle(fontSize: 10.5, lineSpacing: 2)),
+                ),
               ],
             ),
           ),
-        if (r.notes.isNotEmpty) ...[heading(l.notes), pw.Text(r.notes, style: const pw.TextStyle(fontSize: 10))],
+        if (r.notes.isNotEmpty) ...[
+          heading(l.notes),
+          pw.Text(printable(r.notes), style: const pw.TextStyle(fontSize: 10)),
+        ],
         if (r.sourceUrl != null)
           pw.Padding(
             padding: const pw.EdgeInsets.only(top: 14),

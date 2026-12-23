@@ -53,8 +53,10 @@ void main() {
   });
 
   test('Link aus geteiltem Text', () {
-    expect(ShareInbox.firstLink('Schau mal: https://www.chefkoch.de/rezepte/1/x.html toll'),
-        'https://www.chefkoch.de/rezepte/1/x.html');
+    expect(
+      ShareInbox.firstLink('Schau mal: https://www.chefkoch.de/rezepte/1/x.html toll'),
+      'https://www.chefkoch.de/rezepte/1/x.html',
+    );
     expect(ShareInbox.firstLink('kein Link'), isNull);
   });
 }

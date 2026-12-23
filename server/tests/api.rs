@@ -631,6 +631,10 @@ async fn fake_goodslist() -> (String, Arc<Mutex<Vec<Value>>>) {
     let s2 = seen.clone();
     let router = axum::Router::new()
         .route(
+            "/info",
+            get(|| async { axum::Json(json!({"name": "GoodsList", "version": "1.5.6"})) }),
+        )
+        .route(
             "/list",
             get(|h: axum::http::HeaderMap| async move {
                 if h.get("x-goodslist-list").and_then(|v| v.to_str().ok()) == Some("wocheneinkauf")
@@ -777,6 +781,80 @@ async fn goodslist_forwarding() {
     )
     .await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
+/// Unter der GoodsList-Adresse läuft etwas anderes: nichts speichern, nichts dorthin schicken.
+#[tokio::test]
+async fn goodslist_wrong_server() {
+    let ctx = ctx_with(false).await;
+    let a = admin(&ctx).await;
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let start = |status: StatusCode, body: &'static str| {
+        let seen = seen.clone();
+        async move {
+            let router = axum::Router::new().fallback(move |r: axum::extract::Request| {
+                let code = r.headers().contains_key("x-goodslist-list");
+                seen.lock()
+                    .unwrap()
+                    .push(format!("{} {} {code}", r.method(), r.uri()));
+                async move { (status, body) }
+            });
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            tokio::spawn(async move { axum::serve(listener, router).await.ok() });
+            addr.to_string()
+        }
+    };
+    let save = |url: String| {
+        let (ctx, a) = (&ctx, &a);
+        async move {
+            let body = json!({"goodslist_url": url, "goodslist_code": "geheim"});
+            let (s, v) = call(ctx, "PATCH", "/api/v1/me", Some(a), Some(body)).await;
+            (s, v["code"].as_str().unwrap_or_default().to_owned())
+        }
+    };
+    let wrong = (StatusCode::BAD_REQUEST, "wrong_goodslist".to_owned());
+    for (status, body) in [
+        (StatusCode::OK, r#"{"name":"Cartarium Server"}"#),
+        (StatusCode::OK, "<html></html>"),
+        (StatusCode::OK, "[]"),
+        (StatusCode::NOT_FOUND, "{}"),
+        (StatusCode::FOUND, ""),
+    ] {
+        let addr = start(status, body).await;
+        assert_eq!(save(addr.clone()).await, wrong, "{status} {body}");
+        assert_eq!(save(format!("http://{addr}")).await, wrong);
+    }
+    let (_, v) = call(&ctx, "GET", "/api/v1/me", Some(&a), None).await;
+    assert!(v["goodslist_url"].is_null());
+
+    // Gerade nicht erreichbar: speichern, aber nichts schicken
+    let busy = start(StatusCode::SERVICE_UNAVAILABLE, "").await;
+    assert_eq!(save(busy).await.0, StatusCode::OK);
+    let items = json!({"items": [{"text": "Mehl"}]});
+    let (_, v) = call(
+        &ctx,
+        "POST",
+        "/api/v1/shopping",
+        Some(&a),
+        Some(items.clone()),
+    )
+    .await;
+    assert_eq!(v["code"], "goodslist_unreachable");
+
+    // Falsche Adresse aus einer älteren Version
+    let old = start(StatusCode::OK, "{}").await;
+    sqlx::query("UPDATE users SET goodslist_url = ?")
+        .bind(format!("http://{old}"))
+        .execute(&ctx.state.db)
+        .await
+        .unwrap();
+    for (method, body) in [("GET", None), ("POST", Some(items))] {
+        let (s, v) = call(&ctx, method, "/api/v1/shopping", Some(&a), body).await;
+        assert_eq!((s, v["code"].as_str().unwrap().to_owned()), wrong);
+    }
+    let seen = seen.lock().unwrap();
+    assert!(seen.iter().all(|r| r == "GET /info false"), "{seen:?}");
 }
 
 #[tokio::test]

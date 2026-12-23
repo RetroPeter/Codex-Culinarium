@@ -170,6 +170,9 @@ class LDe extends L {
       'Unverschlüsseltes http geht nur im lokalen Netz. Nimm https oder verbinde dich per VPN und nutze die lokale Adresse.';
 
   @override
+  String get errWrongServer => 'Dies ist kein Codex Culinarium Server.';
+
+  @override
   String get errCertificate =>
       'Das Zertifikat dieses Servers ist nicht vertrauenswürdig. Zur Sicherheit weicht die App dann nicht auf http aus.';
 
@@ -191,6 +194,9 @@ class LDe extends L {
 
   @override
   String get errInvalidFile => 'Die Datei ist keine Rezeptsicherung.';
+
+  @override
+  String get errWrongGoodslist => 'Dies ist kein GoodsList Server.';
 
   @override
   String get errGoodslistMissing => 'GoodsList ist noch nicht eingerichtet.';

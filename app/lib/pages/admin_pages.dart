@@ -78,14 +78,18 @@ class _GoodsListPageState extends State<GoodsListPage> {
     });
     // Im Browser probiert der Server die Adresse aus, in der App das Gerät
     var url = _url.text.trim();
+    var reachable = true;
     if (url.isNotEmpty) {
       try {
-        url = kIsWeb
-            ? (await context.session.repo.updateMe(goodslistUrl: url)).goodslistUrl ?? ''
-            : await findServer(url, '/info');
+        if (kIsWeb) {
+          url = (await context.session.repo.updateMe(goodslistUrl: url)).goodslistUrl ?? '';
+        } else {
+          url = await findServer(url, '/info', accept: isGoodsList);
+          await requireGoodsList(url);
+        }
       } on ApiException catch (e) {
         if (!mounted) return;
-        if (e.code != 'network') {
+        if (e.code != 'network' && e.code != 'goodslist_unreachable') {
           setState(() {
             _busy = false;
             _result = errorText(context, e);
@@ -94,12 +98,14 @@ class _GoodsListPageState extends State<GoodsListPage> {
         }
         // Gerade nicht erreichbar: trotzdem speichern, die Zutaten werden nachgeschickt
         url = withScheme(url);
+        reachable = false;
       }
       if (!mounted) return;
     }
     await context.settings.setGoods(url: url, code: _code.text, author: _author.text);
     String result;
     try {
+      if (!reachable) throw ApiException('goodslist_unreachable');
       if (kIsWeb) {
         if (!mounted) return;
         final j = await context.session.api.get<Map<String, dynamic>>('/shopping');

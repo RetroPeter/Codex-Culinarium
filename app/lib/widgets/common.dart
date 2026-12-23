@@ -22,6 +22,7 @@ String errorText(BuildContext context, Object e) {
     'invalid_url' => l.errInvalidUrl,
     'https_required' => l.errHttpsRequired,
     'certificate_untrusted' => l.errCertificate,
+    'wrong_server' => l.errWrongServer,
     'address_not_allowed' => l.errAddressNotAllowed,
     'unreachable' || 'page_error' => l.errPageUnreachable,
     'no_recipe_found' || 'not_a_page' => l.errNoRecipe,
@@ -30,6 +31,7 @@ String errorText(BuildContext context, Object e) {
     'invalid_file' => l.errInvalidFile,
     'ocr_failed' => l.noTextFound,
     'goodslist_not_configured' => l.errGoodslistMissing,
+    'wrong_goodslist' => l.errWrongGoodslist,
     'goodslist_unreachable' => l.errGoodslistUnreachable,
     'goodslist_list_not_found' => l.errGoodslistList,
     'goodslist_busy' => l.errGoodslistBusy,
@@ -44,6 +46,7 @@ String errorText(BuildContext context, Object e) {
 String syncErrorText(L l, String? code) => switch (code) {
   'https_required' => l.errHttpsRequired,
   'certificate_untrusted' => l.errCertificate,
+  'wrong_server' => l.errWrongServer,
   _ => l.syncError(code ?? ''),
 };
 

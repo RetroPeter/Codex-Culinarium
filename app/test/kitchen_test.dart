@@ -131,4 +131,32 @@ void main() {
     await b.sync();
     expect(b.recipe(withPhoto.id)!.favorite, isTrue);
   }, skip: url == null ? 'CULINARIUM_TEST_URL fehlt' : null);
+
+  test('Serverwechsel und zurück: gleiche Rezepte ohne Rückfrage, geänderte mit', () async {
+    final a = await device('hin');
+    final same = await a.save(null, RecipeDraft(name: 'Gleich', steps: [const Step('Kochen')]));
+    final gone = await a.save(null, RecipeDraft(name: 'Wird geändert'));
+    a.mark(same.id, favorite: true);
+    a.connect(await login(), key: 'eins');
+    await a.sync();
+
+    final foreign = await HttpServer.bind('127.0.0.1', 0);
+    foreign.listen((r) async {
+      await r.drain<void>();
+      r.response.headers.contentType = ContentType.json;
+      r.response.write('{"name":"Cartarium Server"}');
+      await r.response.close();
+    });
+    a.connect(Api('http://127.0.0.1:${foreign.port}')..useTokens(const Tokens('x', 'y')), key: 'zwei');
+    await a.sync();
+    await foreign.close(force: true);
+    expect((a.syncState, a.lastError), (SyncState.error, 'wrong_server'));
+
+    await a.save(gone.id, RecipeDraft(name: 'Geändert'));
+    a.connect(await login(), key: 'eins');
+    await a.sync();
+    expect(a.lastError, isNull);
+    expect(a.conflicts.keys, [gone.id]);
+    expect(a.recipe(same.id)!.favorite, isTrue);
+  }, skip: url == null ? 'CULINARIUM_TEST_URL fehlt' : null);
 }

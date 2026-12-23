@@ -400,6 +400,12 @@ abstract class L {
   /// **'Unverschlüsseltes http geht nur im lokalen Netz. Nimm https oder verbinde dich per VPN und nutze die lokale Adresse.'**
   String get errHttpsRequired;
 
+  /// No description provided for @errWrongServer.
+  ///
+  /// In de, this message translates to:
+  /// **'Dies ist kein Codex Culinarium Server.'**
+  String get errWrongServer;
+
   /// No description provided for @errCertificate.
   ///
   /// In de, this message translates to:
@@ -441,6 +447,12 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Die Datei ist keine Rezeptsicherung.'**
   String get errInvalidFile;
+
+  /// No description provided for @errWrongGoodslist.
+  ///
+  /// In de, this message translates to:
+  /// **'Dies ist kein GoodsList Server.'**
+  String get errWrongGoodslist;
 
   /// No description provided for @errGoodslistMissing.
   ///

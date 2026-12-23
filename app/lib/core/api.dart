@@ -67,6 +67,31 @@ class Api {
   Tokens? _tokens;
   Future<bool>? _refreshing;
 
+  Future<Map<String, dynamic>>? _system;
+
+  /// Meldet sich dort ein Codex Culinarium Server? Andere (auch Cartarium) antworten sehr ähnlich.
+  static bool isCulinarium(Object? system) => system is Map && system['name'] == 'Codex Culinarium Server';
+
+  /// Angaben des Servers. Läuft vor der ersten Anfrage, damit Zugangsdaten nie an einen fremden Server gehen.
+  Future<Map<String, dynamic>> system() async {
+    try {
+      return await (_system ??= _loadSystem());
+    } catch (_) {
+      _system = null;
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> _loadSystem() async {
+    try {
+      final r = await _dio.get<Object?>('/system', options: Options(extra: {'auth': false}));
+      if (isCulinarium(r.data)) return Map<String, dynamic>.from(r.data! as Map);
+    } on DioException catch (e) {
+      if (!foreignAnswer(e)) throw _toApiException(e);
+    }
+    throw ApiException('wrong_server');
+  }
+
   String get baseUrl => _dio.options.baseUrl;
 
   /// Adresse des Servers ohne `/api/v1` (für Fotos unter `/images/…`)
@@ -130,6 +155,7 @@ class Api {
     bool auth = true,
     ResponseType? type,
   }) async {
+    if (!kIsWeb) await system();
     try {
       final r = await _dio.request<T>(
         path,
@@ -161,6 +187,7 @@ class Api {
     String contentType = 'application/octet-stream',
     String method = 'POST',
   }) async {
+    if (!kIsWeb) await system();
     try {
       final r = await _dio.request<T>(
         path,
