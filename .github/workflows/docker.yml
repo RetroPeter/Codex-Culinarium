@@ -1,4 +1,5 @@
 name: Server-Image
+run-name: Server-Image ${{ github.ref_name }}
 
 on:
   push:
