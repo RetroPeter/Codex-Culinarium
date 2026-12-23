@@ -14,6 +14,7 @@ import 'mealplan_page.dart';
 import 'recipes_page.dart';
 import 'settings_page.dart';
 import 'shopping_page.dart';
+import 'text_import_page.dart';
 
 enum _Tab { recipes, plan, shopping, more }
 
@@ -32,7 +33,7 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
-    ShareInbox.listen(_shared);
+    ShareInbox.listen(onLinks: _shared, onText: _sharedText);
   }
 
   /// Links aus dem Teilen-Menü. Android öffnet die App direkt: Import mit Vorschau.
@@ -45,6 +46,12 @@ class _ShellState extends State<Shell> {
       setState(() => _tab = _Tab.recipes);
       showImportSheet(context, initial: links.first, start: true);
     }
+  }
+
+  /// Geteilter Rezepttext (z. B. aus einer E-Mail): zum Prüfen öffnen
+  void _sharedText(String text) {
+    if (!mounted || !context.canEdit) return;
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => TextImportPage(initial: text)));
   }
 
   Future<void> _importQueue(List<String> links) async {

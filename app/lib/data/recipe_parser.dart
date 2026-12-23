@@ -104,6 +104,12 @@ String? _unitOf(String word) {
   return _units[w] ?? _units[w.replaceFirst(RegExp(r'(/(n|s|e|en)|\((n|s|e|en)\))$'), '')];
 }
 
+/// Nur eine Menge ohne Zutat: „250 g“, „3“, „ca. 1/2 TL“; „2 Möhren“ nicht.
+bool isBareAmount(String s) {
+  final m = RegExp(r'^(?:ca\.?\s*)?[\d½⅓⅔¼¾⅛%][\d.,/½⅓⅔¼¾⅛\s–-]*(\p{L}*\.?)$', unicode: true).firstMatch(s.trim());
+  return m != null && (m[1]!.isEmpty || _unitOf(m[1]!) != null);
+}
+
 const _vulgar = {'½': 0.5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 0.25, '¾': 0.75, '⅕': 0.2, '⅛': 0.125};
 
 double? _number(String tok) {
@@ -386,6 +392,43 @@ void _steps(Object? v, List<Step> out) {
   }
 }
 
+/// Erste Zahl eines Textes: „18,5 g“ → 18.5, „1.234 kcal“ → 1234
+double? firstNumber(String s) {
+  final n = RegExp(r'\d+(?:[.,]\d+)?').firstMatch(s)?[0];
+  if (n == null) return null;
+  final thousands = RegExp(r'^[1-9]\d*[.,]\d{3}$').hasMatch(n);
+  return double.tryParse(thousands ? n.replaceAll(RegExp('[.,]'), '') : n.replaceAll(',', '.'));
+}
+
+/// Kilokalorien aus „415 kcal“, „1736 kJ (415 kcal)“ oder nur „1736 kJ“
+double? parseKcal(String s) {
+  final t = s.toLowerCase();
+  final before = RegExp(r'(\d[\d.,]*)\s*kcal').firstMatch(t);
+  if (before != null) return firstNumber(before[1]!);
+  final after = t.indexOf('kcal');
+  if (after >= 0) return firstNumber(t.substring(after));
+  final v = firstNumber(t);
+  return v != null && t.contains('kj') ? (v / 4.184).roundToDouble() : v;
+}
+
+/// Nährwerte je Portion (schema.org). Angaben je 100 g passen nicht dazu und werden ausgelassen.
+Nutrition? _nutrition(Object? v) {
+  final n = v is List && v.isNotEmpty ? v.first : v;
+  if (n is! Map) return null;
+  if (RegExp(r'^100\s*(g|ml)', caseSensitive: false).hasMatch(_text(n['servingSize']))) return null;
+  double? gram(String k) => firstNumber(_text(n[k]));
+  final kcal = parseKcal(_text(n['calories']));
+  final found = Nutrition(
+    kcal: kcal == 0 ? null : kcal,
+    protein: gram('proteinContent'),
+    fat: gram('fatContent'),
+    carbs: gram('carbohydrateContent'),
+  );
+  // Manche Seiten liefern lauter Nullen statt „keine Angabe“
+  final zero = [found.kcal, found.protein, found.fat, found.carbs].every((x) => x == null || x == 0);
+  return zero ? null : found;
+}
+
 ParsedPage _fromSchema(Map r) {
   final yields = r['recipeYield'] ?? r['yield'];
   double? servings;
@@ -426,6 +469,7 @@ ParsedPage _fromSchema(Map r) {
       servingsUnit: unit,
       prepMinutes: prep,
       cookMinutes: cook,
+      nutrition: _nutrition(r['nutrition']),
       ingredients: ingredients,
       steps: steps,
       tags: tags.take(12).toList(),

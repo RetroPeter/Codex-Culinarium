@@ -49,6 +49,26 @@ void main() {
     expect(k.plan('2026-12-21', '2026-12-21'), isEmpty, reason: 'Plan-Einträge gehen mit');
   });
 
+  test('Nährwerte: überstehen Neustart und Abgleich, auch mit einem Server, der sie nicht kennt', () async {
+    const n = Nutrition(kcal: 415, protein: 18.5, carbs: 39);
+    final dir = Directory('${Directory.systemTemp.path}/rz-nutrition-${DateTime.now().microsecondsSinceEpoch}');
+    final a = await Kitchen.withFiles(await LocalFiles.at(dir));
+    final r = await a.save(null, RecipeDraft(name: 'Dal ${dir.path.hashCode}', nutrition: n));
+    await a.flush();
+    expect((await Kitchen.withFiles(await LocalFiles.at(dir))).recipe(r.id)!.nutrition, n);
+    if (url == null) return;
+    a.connect(await login(), key: 'k');
+    await a.sync();
+    await a.sync();
+    expect(a.lastError, isNull);
+    expect(a.recipe(r.id)!.nutrition, n);
+    final b = await device('nutrition-b');
+    b.connect(await login(), key: 'k');
+    await b.sync();
+    final knows = Platform.environment['CULINARIUM_OLD_SERVER'] == null;
+    expect(b.recipe(r.id)!.nutrition, knows ? n : isNull);
+  });
+
   test('zwei Geräte: hochladen, abholen, Konflikt mit Rückfrage, Löschen, Foto', () async {
     final apiA = await login();
     final apiB = await login();

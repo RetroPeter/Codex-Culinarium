@@ -4,11 +4,12 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/kitchen.dart';
+import '../data/recipe_text.dart';
 import 'api.dart';
 
-/// Geteilte Links aus anderen Apps.
-/// Android: direkt per Intent, ein Link nach dem anderen.
-/// iOS: das Teilen-Fenster legt jeden Link in eine Warteliste, die App holt sie
+/// Geteilte Links und Rezepttexte aus anderen Apps.
+/// Android: direkt per Intent, eins nach dem anderen.
+/// iOS: das Teilen-Fenster legt alles in eine Warteliste, die App holt sie
 /// beim Start und bei jedem Zurückwechseln vollständig ab.
 class ShareInbox {
   ShareInbox._();
@@ -18,8 +19,8 @@ class ShareInbox {
 
   static bool get _ios => defaultTargetPlatform == TargetPlatform.iOS;
 
-  /// Ruft [onLinks] mit allen Links, die seit dem letzten Abholen geteilt wurden.
-  static Future<void> listen(ValueChanged<List<String>> onLinks) async {
+  /// Meldet alles, was seit dem letzten Abholen geteilt wurde: Links zusammen, ganze Rezepttexte einzeln.
+  static Future<void> listen({required ValueChanged<List<String>> onLinks, required ValueChanged<String> onText}) async {
     if (kIsWeb) return;
     if (!_ios && defaultTargetPlatform != TargetPlatform.android) return;
 
@@ -28,9 +29,10 @@ class ShareInbox {
         final texts = _ios
             ? await _channel.invokeListMethod<String>('pending') ?? const []
             : [?await _channel.invokeMethod<String>('initial')];
-        final links = [for (final t in texts) ?firstLink(t)];
+        final (links, recipes) = sort(texts);
         // iOS meldet sich immer, damit liegengebliebene Links einen neuen Versuch bekommen
         if (_ios || links.isNotEmpty) onLinks(links);
+        recipes.forEach(onText);
       } on PlatformException {
         // Nichts geteilt
       } on MissingPluginException {
@@ -43,11 +45,28 @@ class ShareInbox {
       _lifecycle = AppLifecycleListener(onResume: pickUp);
     } else {
       _channel.setMethodCallHandler((call) async {
-        final link = call.method == 'shared' ? firstLink(call.arguments as String?) : null;
-        if (link != null) onLinks([link]);
+        if (call.method != 'shared') return;
+        final (links, recipes) = sort([?call.arguments as String?]);
+        if (links.isNotEmpty) onLinks(links);
+        recipes.forEach(onText);
       });
     }
     await pickUp();
+  }
+
+  /// Trennt Links („Schau mal: https://…“) von ganzen Rezepttexten, auch wenn darin ein Link vorkommt.
+  static (List<String> links, List<String> recipes) sort(List<String> texts) {
+    final links = <String>[];
+    final recipes = <String>[];
+    for (final t in texts) {
+      final link = firstLink(t);
+      if (link != null && !looksLikeRecipe(t)) {
+        links.add(link);
+      } else if (t.trim().isNotEmpty) {
+        recipes.add(t);
+      }
+    }
+    return (links, recipes);
   }
 
   /// Erste Webadresse im Text („Schau dir das an: https://…“)

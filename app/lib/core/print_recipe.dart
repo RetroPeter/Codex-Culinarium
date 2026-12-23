@@ -10,8 +10,14 @@ import '../l10n/app_localizations.dart';
 import 'format.dart';
 import 'models.dart';
 
-/// Rezeptblatt (DIN A4) über den Druckdialog des Systems; dort lässt es sich auch als PDF sichern.
+/// Rezeptblatt über den Druckdialog des Systems; dort lässt es sich auch als PDF sichern.
 Future<void> printRecipe(Recipe r, {required Kitchen kitchen, required L l, double factor = 1}) async {
+  final bytes = await recipePdf(r, kitchen: kitchen, l: l, factor: factor);
+  await Printing.layoutPdf(name: r.name, onLayout: (_) => bytes);
+}
+
+/// Rezeptblatt (DIN A4) als PDF, mit den gerade eingestellten Mengen
+Future<Uint8List> recipePdf(Recipe r, {required Kitchen kitchen, required L l, double factor = 1}) async {
   final serif = pw.Font.ttf(await rootBundle.load('assets/fonts/Fraunces-600.ttf'));
   final sans = pw.Font.ttf(await rootBundle.load('assets/fonts/InstrumentSans-400.ttf'));
   final bold = pw.Font.ttf(await rootBundle.load('assets/fonts/InstrumentSans-600.ttf'));
@@ -114,6 +120,14 @@ Future<void> printRecipe(Recipe r, {required Kitchen kitchen, required L l, doub
           padding: const pw.EdgeInsets.only(top: 6, bottom: 10),
           child: pw.Text(meta, style: const pw.TextStyle(fontSize: 9.5, color: muted)),
         ),
+        if (r.nutrition != null)
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 6),
+            child: pw.Text(
+              '${l.nutrition} ${l.perServing}: ${nutritionText(r.nutrition, l)}',
+              style: const pw.TextStyle(fontSize: 9.5, color: muted),
+            ),
+          ),
         pw.Row(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
@@ -170,5 +184,5 @@ Future<void> printRecipe(Recipe r, {required Kitchen kitchen, required L l, doub
       ],
     ),
   );
-  await Printing.layoutPdf(name: r.name, onLayout: (_) => doc.save());
+  return doc.save();
 }

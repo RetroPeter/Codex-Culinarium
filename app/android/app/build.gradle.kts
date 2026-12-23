@@ -56,8 +56,16 @@ android {
 
     buildTypes {
         release {
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (releaseStoreFile != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
+    }
+}
+
+// Veröffentlicht wird nur für Handys und Tablets mit ARM; Intel bleibt für den Emulator im Debug-Build
+androidComponents {
+    onVariants(selector().withBuildType("release")) {
+        it.packaging.jniLibs.excludes.addAll("lib/x86/**", "lib/x86_64/**")
     }
 }
 
@@ -72,5 +80,7 @@ flutter {
 }
 
 dependencies {
+    // Texterkennung auf dem Gerät (Apache-2.0)
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

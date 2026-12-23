@@ -26,6 +26,7 @@ String errorText(BuildContext context, Object e) {
     'too_large' => l.errTooLarge,
     'invalid_image' => l.errInvalidImage,
     'invalid_file' => l.errInvalidFile,
+    'ocr_failed' => l.noTextFound,
     'goodslist_not_configured' => l.errGoodslistMissing,
     'goodslist_unreachable' => l.errGoodslistUnreachable,
     'goodslist_list_not_found' => l.errGoodslistList,
@@ -147,6 +148,31 @@ class SectionLabel extends StatelessWidget {
     child: Text(
       text.toUpperCase(),
       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.6, color: context.pal.accentText),
+    ),
+  );
+}
+
+/// Leiste am unteren Rand mit den Hauptknöpfen einer Seite
+class BottomAction extends StatelessWidget {
+  const BottomAction({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: context.pal.card,
+      border: Border(top: BorderSide(color: context.pal.line)),
+    ),
+    padding: EdgeInsets.fromLTRB(
+      16,
+      12,
+      16,
+      12 + MediaQuery.paddingOf(context).bottom + MediaQuery.viewInsetsOf(context).bottom,
+    ),
+    child: Constrained(
+      maxWidth: 700,
+      child: SizedBox(width: double.infinity, child: child),
     ),
   );
 }

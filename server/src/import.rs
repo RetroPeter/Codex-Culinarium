@@ -4,7 +4,7 @@
 use crate::error::{ApiError, ApiResult};
 use crate::netguard::Net;
 use crate::parse::{self, Ingredient};
-use crate::recipes::{RecipeInput, StepInput};
+use crate::recipes::{Nutrition, RecipeInput, StepInput};
 use crate::state::AppState;
 use axum::http::StatusCode;
 use futures_util::StreamExt;
@@ -412,6 +412,62 @@ fn steps_of(v: Option<&Value>, out: &mut Vec<StepInput>) {
     }
 }
 
+/// Erste Zahl eines Textes: „18,5 g“ → 18.5, „1.234 kcal“ → 1234
+fn first_number(s: &str) -> Option<f64> {
+    let start = s.find(|c: char| c.is_ascii_digit())?;
+    let num: String = s[start..]
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || matches!(c, '.' | ','))
+        .collect();
+    let num = num.trim_end_matches(['.', ',']);
+    let thousands = num
+        .split_once(['.', ','])
+        .is_some_and(|(a, b)| !a.starts_with('0') && b.len() == 3);
+    if thousands {
+        num.replace(['.', ','], "").parse().ok()
+    } else {
+        num.replace(',', ".").parse().ok()
+    }
+}
+
+/// Nährwerte je Portion (schema.org `NutritionInformation`). Angaben je 100 g passen nicht dazu
+/// und werden ausgelassen.
+fn nutrition_of(v: Option<&Value>) -> Option<Nutrition> {
+    let n = match v? {
+        Value::Array(a) => a.first()?,
+        other => other,
+    };
+    let serving = text(n.get("servingSize")).to_lowercase().replace(' ', "");
+    if serving.starts_with("100g") || serving.starts_with("100ml") {
+        return None;
+    }
+    let value = |k: &str| first_number(&text(n.get(k))).filter(|v| *v <= 100_000.0);
+    let energy = text(n.get("calories")).to_lowercase();
+    // „1736 kJ (415 kcal)“: die Zahl vor „kcal“; nur Kilojoule: umrechnen
+    let kcal = match energy.find("kcal") {
+        Some(end) => energy[..end]
+            .trim_end()
+            .rsplit(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | ',')))
+            .next()
+            .and_then(first_number)
+            .or_else(|| first_number(&energy[end..])),
+        None if energy.contains("kj") => first_number(&energy).map(|v| (v / 4.184).round()),
+        None => first_number(&energy),
+    };
+    let found = Nutrition {
+        kcal: kcal.filter(|v| *v > 0.0 && *v <= 100_000.0),
+        protein: value("proteinContent"),
+        fat: value("fatContent"),
+        carbs: value("carbohydrateContent"),
+    };
+    // Manche Seiten liefern lauter Nullen statt „keine Angabe“
+    let empty = [found.kcal, found.protein, found.fat, found.carbs]
+        .into_iter()
+        .flatten()
+        .all(|v| v == 0.0);
+    (!empty).then_some(found)
+}
+
 fn from_schema(r: &Value) -> RecipeInput {
     let (servings, servings_unit) = yield_of(r.get("recipeYield").or_else(|| r.get("yield")));
     let ingredients: Vec<Ingredient> =
@@ -445,6 +501,7 @@ fn from_schema(r: &Value) -> RecipeInput {
         servings_unit,
         prep_minutes: prep,
         cook_minutes: cook,
+        nutrition: Some(nutrition_of(r.get("nutrition"))),
         image_url: image_of(r.get("image")),
         ingredients,
         steps,
@@ -566,6 +623,32 @@ mod tests {
         assert_eq!(r.category.as_deref(), Some("Hauptgericht"));
         assert_eq!(r.image_url.as_deref(), Some("/img/dal.jpg"));
         assert_eq!(r.source_name.as_deref(), Some("Kochseite"));
+    }
+
+    #[test]
+    fn reads_nutrition() {
+        let n = |v: serde_json::Value| nutrition_of(Some(&v));
+        let full = n(
+            serde_json::json!({"@type": "NutritionInformation", "calories": "415 kcal",
+            "proteinContent": "18,5 g", "fatContent": "19g", "carbohydrateContent": 39}),
+        )
+        .unwrap();
+        assert_eq!(full.kcal, Some(415.0));
+        assert_eq!(full.protein, Some(18.5));
+        assert_eq!(full.fat, Some(19.0));
+        assert_eq!(full.carbs, Some(39.0));
+        let kcal = |s: &str| n(serde_json::json!({ "calories": s })).and_then(|n| n.kcal);
+        assert_eq!(kcal("1736 kJ (415 kcal)"), Some(415.0));
+        assert_eq!(kcal("1736 kJ"), Some(415.0));
+        assert_eq!(kcal("1.234 kcal"), Some(1234.0));
+        assert_eq!(kcal("270 calories"), Some(270.0));
+        assert_eq!(kcal("kcal: 300"), Some(300.0));
+        assert_eq!(kcal("0 kcal"), None);
+        assert_eq!(kcal(""), None);
+        assert_eq!(
+            n(serde_json::json!({"servingSize": "100 g", "calories": "120 kcal"})),
+            None
+        );
     }
 
     #[test]

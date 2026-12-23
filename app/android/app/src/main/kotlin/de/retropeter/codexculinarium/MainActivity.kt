@@ -5,14 +5,16 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
-/// Nimmt Links aus dem Teilen-Menü anderer Apps an (z. B. Chrome, Chefkoch).
+/// Nimmt Links und Rezepttexte aus dem Teilen-Menü anderer Apps an (z. B. Chrome, Chefkoch).
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var pending: String? = null
+    private var ocr: Ocr? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         pending = sharedText(intent)
+        ocr = Ocr(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "culinarium/share").apply {
             setMethodCallHandler { call, result ->
                 if (call.method == "initial") {
@@ -23,6 +25,12 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        ocr?.close()
+        ocr = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -1,8 +1,8 @@
 import UIKit
 import UniformTypeIdentifiers
 
-/// Teilen-Fenster: zeigt Titel und Foto des Rezepts und legt den Link mit „Speichern“
-/// in die Warteliste der gemeinsamen App Group. Beim nächsten Öffnen übernimmt die App
+/// Teilen-Fenster: zeigt Titel und Foto des Rezepts und legt den Link (oder einen ganzen
+/// Rezepttext, z. B. aus einer E-Mail) mit „Speichern“ in die Warteliste der gemeinsamen App Group. Beim nächsten Öffnen übernimmt die App
 /// alle wartenden Links ohne Rückfrage. Die Warteliste hat keine Obergrenze.
 /// (Eine Erweiterung darf die eigene App nicht selbst öffnen.)
 class ShareViewController: UIViewController {
@@ -132,7 +132,18 @@ class ShareViewController: UIViewController {
 
   @MainActor
   private func load() async {
-    guard let text = await sharedText(), let found = Self.firstLink(text) else {
+    let shared = await sharedText()
+    if let shared, Self.isRecipeText(shared) {
+      // Ganzer Rezepttext: die App ordnet ihn beim nächsten Öffnen zu
+      link = shared
+      spinner.stopAnimating()
+      imageView.isHidden = true
+      titleLabel.text = shared.split(whereSeparator: \.isNewline).first.map(String.init)
+      hostLabel.text = t("Rezepttext", "Recipe text")
+      saveButton.isEnabled = true
+      return
+    }
+    guard let shared, let found = Self.firstLink(shared) else {
       spinner.stopAnimating()
       imageView.isHidden = true
       titleLabel.text = t("Kein Link gefunden", "No link found")
@@ -222,6 +233,13 @@ class ShareViewController: UIViewController {
       }
     }
     return nil
+  }
+
+  /// Mindestens fünf gefüllte Zeilen: ein Rezept und nicht nur ein Link mit Grußzeile
+  static func isRecipeText(_ text: String) -> Bool {
+    text.split(whereSeparator: \.isNewline)
+      .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+      .count >= 5
   }
 
   /// Erste Webadresse im Text („Schau dir das an: https://…“)

@@ -119,6 +119,45 @@ class Step {
 
 /// Rezept mit Inhalt und Persönlichem. `id` ist die Kennung (uid), die das Gerät
 /// beim Anlegen vergibt und die auf allen Geräten und dem Server gleich bleibt.
+/// Nährwerte je Portion; fehlende Angaben sind null.
+class Nutrition {
+  const Nutrition({this.kcal, this.protein, this.fat, this.carbs});
+
+  final double? kcal;
+
+  // Gramm
+  final double? protein;
+  final double? fat;
+  final double? carbs;
+
+  bool get isEmpty => kcal == null && protein == null && fat == null && carbs == null;
+
+  /// null statt lauter leerer Felder
+  Nutrition? get orNull => isEmpty ? null : this;
+
+  Json toJson() => {'kcal': kcal, 'protein': protein, 'fat': fat, 'carbs': carbs};
+
+  static Nutrition? fromJson(Object? j) => j is! Map
+      ? null
+      : Nutrition(
+          kcal: _toDouble(j['kcal']),
+          protein: _toDouble(j['protein']),
+          fat: _toDouble(j['fat']),
+          carbs: _toDouble(j['carbs']),
+        ).orNull;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Nutrition &&
+      other.kcal == kcal &&
+      other.protein == protein &&
+      other.fat == fat &&
+      other.carbs == carbs;
+
+  @override
+  int get hashCode => Object.hash(kcal, protein, fat, carbs);
+}
+
 class Recipe {
   const Recipe({
     required this.id,
@@ -129,6 +168,7 @@ class Recipe {
     this.servingsUnit = '',
     this.prepMinutes,
     this.cookMinutes,
+    this.nutrition,
     this.sourceUrl,
     this.sourceName,
     this.image,
@@ -155,6 +195,7 @@ class Recipe {
   final String servingsUnit;
   final int? prepMinutes;
   final int? cookMinutes;
+  final Nutrition? nutrition;
   final String? sourceUrl;
   final String? sourceName;
   final String? image;
@@ -189,6 +230,7 @@ class Recipe {
     'servings_unit': servingsUnit,
     'prep_minutes': prepMinutes,
     'cook_minutes': cookMinutes,
+    'nutrition': nutrition?.toJson(),
     'source_url': sourceUrl,
     'source_name': sourceName,
     'image': image,
@@ -222,6 +264,7 @@ class Recipe {
     servingsUnit: j['servings_unit'] as String? ?? '',
     prepMinutes: _toInt(j['prep_minutes']),
     cookMinutes: _toInt(j['cook_minutes']),
+    nutrition: Nutrition.fromJson(j['nutrition']),
     sourceUrl: j['source_url'] as String?,
     sourceName: j['source_name'] as String?,
     image: j['image'] as String?,
@@ -258,6 +301,7 @@ class Recipe {
     servingsUnit: servingsUnit,
     prepMinutes: prepMinutes,
     cookMinutes: cookMinutes,
+    nutrition: nutrition,
     sourceUrl: sourceUrl,
     sourceName: sourceName,
     image: image,
@@ -290,6 +334,7 @@ class RecipeDraft {
     this.servingsUnit = '',
     this.prepMinutes,
     this.cookMinutes,
+    this.nutrition,
     this.sourceUrl,
     this.sourceName,
     this.image,
@@ -310,6 +355,7 @@ class RecipeDraft {
   String servingsUnit;
   int? prepMinutes;
   int? cookMinutes;
+  Nutrition? nutrition;
   String? sourceUrl;
   String? sourceName;
   String? image;
@@ -327,6 +373,7 @@ class RecipeDraft {
     servingsUnit: r.servingsUnit,
     prepMinutes: r.prepMinutes,
     cookMinutes: r.cookMinutes,
+    nutrition: r.nutrition,
     sourceUrl: r.sourceUrl,
     sourceName: r.sourceName,
     image: r.image,
@@ -349,6 +396,7 @@ class RecipeDraft {
     servingsUnit: servingsUnit.trim(),
     prepMinutes: prepMinutes,
     cookMinutes: cookMinutes,
+    nutrition: nutrition,
     sourceUrl: sourceUrl,
     sourceName: sourceName,
     image: image,

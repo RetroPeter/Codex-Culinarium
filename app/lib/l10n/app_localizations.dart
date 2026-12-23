@@ -547,7 +547,7 @@ abstract class L {
   /// No description provided for @noRecipesYetHint.
   ///
   /// In de, this message translates to:
-  /// **'Lege dein erstes Rezept an oder hole eins aus einem Link.'**
+  /// **'Lege dein erstes Rezept an oder hole eins aus einem Link, Foto oder Text.'**
   String get noRecipesYetHint;
 
   /// No description provided for @addRecipe.
@@ -577,7 +577,7 @@ abstract class L {
   /// No description provided for @importFromLink.
   ///
   /// In de, this message translates to:
-  /// **'Aus Link importieren'**
+  /// **'Aus einem Link'**
   String get importFromLink;
 
   /// No description provided for @importFromLinkHint.
@@ -1935,6 +1935,246 @@ abstract class L {
   /// In de, this message translates to:
   /// **'Kein Favorit mehr'**
   String get unmarkFavorite;
+
+  /// No description provided for @nutrition.
+  ///
+  /// In de, this message translates to:
+  /// **'Nährwerte'**
+  String get nutrition;
+
+  /// No description provided for @perServing.
+  ///
+  /// In de, this message translates to:
+  /// **'pro Portion'**
+  String get perServing;
+
+  /// No description provided for @nutritionPerServing.
+  ///
+  /// In de, this message translates to:
+  /// **'Nährwerte pro Portion'**
+  String get nutritionPerServing;
+
+  /// No description provided for @nutritionHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Kommen beim Import mit, wenn die Seite sie angibt. Leere Felder erscheinen nicht im Rezept.'**
+  String get nutritionHint;
+
+  /// No description provided for @energy.
+  ///
+  /// In de, this message translates to:
+  /// **'Brennwert'**
+  String get energy;
+
+  /// No description provided for @protein.
+  ///
+  /// In de, this message translates to:
+  /// **'Eiweiß'**
+  String get protein;
+
+  /// No description provided for @fat.
+  ///
+  /// In de, this message translates to:
+  /// **'Fett'**
+  String get fat;
+
+  /// No description provided for @carbs.
+  ///
+  /// In de, this message translates to:
+  /// **'Kohlenhydrate'**
+  String get carbs;
+
+  /// No description provided for @importFromPhoto.
+  ///
+  /// In de, this message translates to:
+  /// **'Aus einem Foto'**
+  String get importFromPhoto;
+
+  /// No description provided for @importFromPhotoHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Kochbuch, Zeitschrift oder Zettel abfotografieren'**
+  String get importFromPhotoHint;
+
+  /// No description provided for @importFromText.
+  ///
+  /// In de, this message translates to:
+  /// **'Aus einem Text'**
+  String get importFromText;
+
+  /// No description provided for @importFromTextHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Aus WhatsApp, E-Mail oder PDF einfügen'**
+  String get importFromTextHint;
+
+  /// No description provided for @textExplain.
+  ///
+  /// In de, this message translates to:
+  /// **'Den ganzen Text einfügen. Titel, Zutaten und Schritte trennt die App selbst.'**
+  String get textExplain;
+
+  /// No description provided for @checkTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Kurz prüfen'**
+  String get checkTitle;
+
+  /// No description provided for @checkExplain.
+  ///
+  /// In de, this message translates to:
+  /// **'Steht etwas an der falschen Stelle? Rechts antippen und ändern.'**
+  String get checkExplain;
+
+  /// No description provided for @checkUnsure.
+  ///
+  /// In de, this message translates to:
+  /// **'Zeilen mit Ausrufezeichen waren schlecht lesbar.'**
+  String get checkUnsure;
+
+  /// No description provided for @toRecipe.
+  ///
+  /// In de, this message translates to:
+  /// **'Weiter zum Rezept'**
+  String get toRecipe;
+
+  /// No description provided for @kindTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Titel'**
+  String get kindTitle;
+
+  /// No description provided for @kindServings.
+  ///
+  /// In de, this message translates to:
+  /// **'Portionen'**
+  String get kindServings;
+
+  /// No description provided for @kindTime.
+  ///
+  /// In de, this message translates to:
+  /// **'Zeit'**
+  String get kindTime;
+
+  /// No description provided for @kindGroup.
+  ///
+  /// In de, this message translates to:
+  /// **'Gruppe'**
+  String get kindGroup;
+
+  /// No description provided for @kindIngredient.
+  ///
+  /// In de, this message translates to:
+  /// **'Zutat'**
+  String get kindIngredient;
+
+  /// No description provided for @kindStep.
+  ///
+  /// In de, this message translates to:
+  /// **'Schritt'**
+  String get kindStep;
+
+  /// No description provided for @kindSkip.
+  ///
+  /// In de, this message translates to:
+  /// **'Weglassen'**
+  String get kindSkip;
+
+  /// No description provided for @pageOf.
+  ///
+  /// In de, this message translates to:
+  /// **'Seite {n} von {total}'**
+  String pageOf(int n, int total);
+
+  /// No description provided for @morePages.
+  ///
+  /// In de, this message translates to:
+  /// **'Weitere Seite'**
+  String get morePages;
+
+  /// No description provided for @photoStaysHere.
+  ///
+  /// In de, this message translates to:
+  /// **'Das Foto wird nur auf diesem Gerät gelesen.'**
+  String get photoStaysHere;
+
+  /// No description provided for @readingPhoto.
+  ///
+  /// In de, this message translates to:
+  /// **'Text wird gelesen …'**
+  String get readingPhoto;
+
+  /// No description provided for @noTextFound.
+  ///
+  /// In de, this message translates to:
+  /// **'Auf dem Foto wurde kein Text erkannt. Fotografiere die Seite gerade, scharf und mit gutem Licht.'**
+  String get noTextFound;
+
+  /// No description provided for @sendRecipe.
+  ///
+  /// In de, this message translates to:
+  /// **'Rezept verschicken'**
+  String get sendRecipe;
+
+  /// No description provided for @sendRecipeMenu.
+  ///
+  /// In de, this message translates to:
+  /// **'Verschicken'**
+  String get sendRecipeMenu;
+
+  /// No description provided for @sendWithPhoto.
+  ///
+  /// In de, this message translates to:
+  /// **'Foto mitschicken'**
+  String get sendWithPhoto;
+
+  /// No description provided for @sendWithPhotoHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Manche Messenger kürzen dann lange Texte'**
+  String get sendWithPhotoHint;
+
+  /// No description provided for @sendAmounts.
+  ///
+  /// In de, this message translates to:
+  /// **'Mengen für {servings}, wie gerade eingestellt'**
+  String sendAmounts(String servings);
+
+  /// No description provided for @asText.
+  ///
+  /// In de, this message translates to:
+  /// **'Als Text'**
+  String get asText;
+
+  /// No description provided for @asTextHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Für WhatsApp, Signal oder E-Mail'**
+  String get asTextHint;
+
+  /// No description provided for @asPdf.
+  ///
+  /// In de, this message translates to:
+  /// **'Als PDF'**
+  String get asPdf;
+
+  /// No description provided for @asPdfHint.
+  ///
+  /// In de, this message translates to:
+  /// **'Rezeptblatt auf A4, wie beim Drucken'**
+  String get asPdfHint;
+
+  /// No description provided for @copyText.
+  ///
+  /// In de, this message translates to:
+  /// **'Text kopieren'**
+  String get copyText;
+
+  /// No description provided for @textCopied.
+  ///
+  /// In de, this message translates to:
+  /// **'Text kopiert'**
+  String get textCopied;
 
   /// No description provided for @source.
   ///

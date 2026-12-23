@@ -12,6 +12,7 @@ import '../widgets/common.dart';
 import 'cook_page.dart';
 import 'editor_page.dart';
 import 'mealplan_page.dart';
+import 'send_sheet.dart';
 import 'shopping_sheet.dart';
 
 /// Rezept: großes Foto, Zutaten mit umrechenbaren Portionen, Zubereitung,
@@ -50,6 +51,8 @@ class _RecipePageState extends State<RecipePage> {
         if (changed != null && mounted) setState(() => _servings = changed.servings);
       case 'plan':
         await addToPlanDialog(context, r, servings: _servings);
+      case 'send':
+        await showSendSheet(context, r, _factor);
       case 'print':
         try {
           await printRecipe(r, kitchen: context.kitchen, l: l, factor: _factor);
@@ -113,6 +116,7 @@ class _RecipePageState extends State<RecipePage> {
         if (context.settings.mealplan) PopupMenuItem(value: 'plan', child: Text(l.addToPlan)),
         PopupMenuItem(value: 'cooked', child: Text(l.markCooked)),
         PopupMenuItem(value: 'rate', child: Text(l.rate)),
+        if (!wide) PopupMenuItem(value: 'send', child: Text(l.sendRecipeMenu)),
         PopupMenuItem(value: 'print', child: Text(l.printRecipe)),
         if (editor) PopupMenuItem(value: 'delete', child: Text(l.delete)),
       ],
@@ -135,47 +139,48 @@ class _RecipePageState extends State<RecipePage> {
 
     final st = context.settings;
     final shop = st.shoppingTab || st.goodsTarget.complete;
-    final bottom = Container(
-      decoration: BoxDecoration(
-        color: p.card,
-        border: Border(top: BorderSide(color: p.line)),
-      ),
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + MediaQuery.paddingOf(context).bottom),
-      child: Constrained(
-        maxWidth: 700,
-        child: Row(
-          children: [
-            if (shop) ...[
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => showShoppingSheet(context, r, _factor),
-                  icon: const Icon(Icons.shopping_basket_outlined, size: 18),
-                  label: Text(l.shop),
-                ),
-              ),
-              const SizedBox(width: 10),
-            ],
+    final bottom = BottomAction(
+      child: Row(
+        children: [
+          if (shop) ...[
             Expanded(
-              child: FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: p.accent, foregroundColor: Palette.navy),
-                onPressed: r.steps.isEmpty
-                    ? null
-                    : () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => CookPage(recipe: r, factor: _factor),
-                        ),
-                      ),
-                child: Text(l.cook),
+              child: OutlinedButton.icon(
+                onPressed: () => showShoppingSheet(context, r, _factor),
+                icon: const Icon(Icons.shopping_basket_outlined, size: 18),
+                label: Text(l.shop),
               ),
             ),
+            const SizedBox(width: 10),
           ],
-        ),
+          Expanded(
+            child: FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: p.accent, foregroundColor: Palette.navy),
+              onPressed: r.steps.isEmpty
+                  ? null
+                  : () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => CookPage(recipe: r, factor: _factor),
+                      ),
+                    ),
+              child: Text(l.cook),
+            ),
+          ),
+        ],
       ),
     );
 
     if (wide) {
       return Scaffold(
-        appBar: AppBar(actions: [menu]),
+        appBar: AppBar(
+          actions: [
+            IconButton(
+              tooltip: l.sendRecipe,
+              icon: const Icon(Icons.ios_share, size: 22),
+              onPressed: () => showSendSheet(context, r, _factor),
+            ),
+            menu,
+          ],
+        ),
         bottomNavigationBar: bottom,
         body: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),
@@ -212,6 +217,11 @@ class _RecipePageState extends State<RecipePage> {
                       Text(l.preparation, style: Theme.of(context).textTheme.titleLarge),
                       const SizedBox(height: 8),
                       steps,
+                      if (r.nutrition != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 20),
+                          child: SizedBox(width: 360, child: _NutritionCard(r.nutrition!)),
+                        ),
                       extras,
                     ],
                   ),
@@ -243,7 +253,13 @@ class _RecipePageState extends State<RecipePage> {
                     onChanged: (v) => setState(() => _showSteps = v),
                   ),
                   const SizedBox(height: 12),
-                  if (_showSteps) steps else ingredients,
+                  if (_showSteps)
+                    steps
+                  else ...[
+                    ingredients,
+                    if (r.nutrition != null)
+                      Padding(padding: const EdgeInsets.only(top: 20), child: _NutritionCard(r.nutrition!)),
+                  ],
                   extras,
                 ],
               ),
@@ -454,6 +470,11 @@ class _TitleBlock extends StatelessWidget {
           spacing: 14,
           runSpacing: 6,
           children: [
+            if (recipe.nutrition?.kcal case final kcal?)
+              Text(
+                '${formatNumber(kcal, decimal: l.decimal)} kcal',
+                style: t.bodySmall?.copyWith(color: p.ink, fontWeight: FontWeight.w600),
+              ),
             for (final (icon, text) in meta)
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -489,13 +510,13 @@ class _Switch extends StatelessWidget {
           duration: const Duration(milliseconds: 150),
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: selected ? p.card : Colors.transparent,
+            color: selected ? p.button : Colors.transparent,
             borderRadius: BorderRadius.circular(9),
           ),
           alignment: Alignment.center,
           child: Text(
             text,
-            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: selected ? p.ink : p.muted),
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: selected ? p.onButton : p.muted),
           ),
         ),
       ),
@@ -598,6 +619,62 @@ class _Ingredients extends StatelessWidget {
         else
           ...rows,
       ],
+    );
+  }
+}
+
+/// Nährwerte je Portion; fehlende Angaben entfallen
+class _NutritionCard extends StatelessWidget {
+  const _NutritionCard(this.nutrition);
+
+  final Nutrition nutrition;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = L.of(context);
+    final p = context.pal;
+    final n = nutrition;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
+        child: Column(
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Expanded(
+                  child: Text(l.nutrition, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 18)),
+                ),
+                Text(l.perServing, style: TextStyle(fontSize: 13, color: p.muted)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            for (final (label, value, unit) in [
+              (l.energy, n.kcal, 'kcal'),
+              (l.protein, n.protein, 'g'),
+              (l.fat, n.fat, 'g'),
+              (l.carbs, n.carbs, 'g'),
+            ])
+              if (value != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: p.line)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(label)),
+                      Text(
+                        '${formatNumber(value, decimal: l.decimal)} $unit',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -30,6 +30,35 @@ impl StepInput {
     }
 }
 
+/// Nährwerte je Portion; fehlende Angaben sind `None`
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Nutrition {
+    pub kcal: Option<f64>,
+    /// Gramm
+    pub protein: Option<f64>,
+    pub fat: Option<f64>,
+    pub carbs: Option<f64>,
+}
+
+impl Nutrition {
+    fn values(&self) -> impl Iterator<Item = f64> {
+        [self.kcal, self.protein, self.fat, self.carbs]
+            .into_iter()
+            .flatten()
+    }
+
+    /// `None`, wenn gar nichts angegeben ist
+    pub fn some(self) -> Option<Self> {
+        (self.values().count() > 0).then_some(self)
+    }
+}
+
+/// Unterscheidet „Feld fehlt“ (äußeres `None`) von „ausdrücklich leer“ (`Some(None)`).
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Nutrition>>, D::Error> {
+    Option::deserialize(d).map(Some)
+}
+
 /// Was die App zum Speichern schickt (und der Import als Entwurf liefert).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -42,6 +71,9 @@ pub struct RecipeInput {
     pub servings_unit: String,
     pub prep_minutes: Option<i64>,
     pub cook_minutes: Option<i64>,
+    /// Äußeres `None`: Apps vor 1.0.9 kennen das Feld nicht; gespeicherte Werte bleiben dann stehen
+    #[serde(deserialize_with = "present")]
+    pub nutrition: Option<Option<Nutrition>>,
     pub source_url: Option<String>,
     pub source_name: Option<String>,
     /// Name eines Fotos von `POST /images` bzw. aus dem Import
@@ -67,6 +99,7 @@ impl Default for RecipeInput {
             servings_unit: String::new(),
             prep_minutes: None,
             cook_minutes: None,
+            nutrition: None,
             source_url: None,
             source_name: None,
             image: None,
@@ -126,6 +159,12 @@ impl RecipeInput {
             if !(0..=100_000).contains(&m) {
                 return bad("invalid_time");
             }
+        }
+        if let Some(n) = self.nutrition.flatten() {
+            if !n.values().all(|v| (0.0..=100_000.0).contains(&v)) {
+                return bad("invalid_nutrition");
+            }
+            self.nutrition = Some(n.some());
         }
         self.source_url = self
             .source_url
@@ -247,6 +286,8 @@ pub struct Detail {
     #[serde(flatten)]
     summary: Summary,
     photos: Vec<String>,
+    /// Immer im JSON (auch `null`), damit Apps einen älteren Server erkennen
+    nutrition: Option<Nutrition>,
     category: Option<String>,
     description: String,
     source_url: Option<String>,
@@ -361,7 +402,7 @@ pub async fn list(
     Ok(Json(items))
 }
 
-/// Kategorie, Beschreibung, Quelle, Notizen, angelegt von, weitere Fotos (JSON)
+/// Kategorie, Beschreibung, Quelle, Notizen, angelegt von, weitere Fotos (JSON), Nährwerte (JSON)
 type DetailRow = (
     Option<String>,
     String,
@@ -370,19 +411,22 @@ type DetailRow = (
     String,
     Option<String>,
     String,
+    Option<String>,
 );
 
 pub async fn load(db: &SqlitePool, user: i64, id: i64) -> ApiResult<Detail> {
-    let mut summary: Summary = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SUMMARY_SELECT} WHERE r.id = ?")))
-        .bind(user)
-        .bind(id)
-        .fetch_optional(db)
-        .await?
-        .ok_or(ApiError::not_found("recipe_not_found"))?;
+    let mut summary: Summary = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{SUMMARY_SELECT} WHERE r.id = ?"
+    )))
+    .bind(user)
+    .bind(id)
+    .fetch_optional(db)
+    .await?
+    .ok_or(ApiError::not_found("recipe_not_found"))?;
     summary.tags = tags_of(db, id).await?;
-    let (category, description, source_url, source_name, notes, created_by, photos): DetailRow =
+    let (category, description, source_url, source_name, notes, created_by, photos, nutrition): DetailRow =
         sqlx::query_as(
-        "SELECT c.name, r.description, r.source_url, r.source_name, r.notes, us.display_name, r.photos
+        "SELECT c.name, r.description, r.source_url, r.source_name, r.notes, us.display_name, r.photos, r.nutrition
          FROM recipes r LEFT JOIN categories c ON c.id = r.category_id LEFT JOIN users us ON us.id = r.created_by
          WHERE r.id = ?",
     )
@@ -420,6 +464,7 @@ pub async fn load(db: &SqlitePool, user: i64, id: i64) -> ApiResult<Detail> {
     Ok(Detail {
         summary,
         photos: serde_json::from_str(&photos).unwrap_or_default(),
+        nutrition: nutrition.and_then(|n| serde_json::from_str(&n).ok()),
         category,
         description,
         source_url,
@@ -464,10 +509,7 @@ async fn write_parts(tx: &mut SqliteConnection, id: i64, r: &RecipeInput) -> sql
         "DELETE FROM steps WHERE recipe_id = ?",
         "DELETE FROM recipe_tags WHERE recipe_id = ?",
     ] {
-        sqlx::query(clear)
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(clear).bind(id).execute(&mut *tx).await?;
     }
     for (pos, i) in r.ingredients.iter().enumerate() {
         sqlx::query(
@@ -536,6 +578,12 @@ fn photos_json(r: &RecipeInput) -> String {
     serde_json::to_string(&r.photos).unwrap_or_else(|_| "[]".into())
 }
 
+fn nutrition_json(r: &RecipeInput) -> Option<String> {
+    r.nutrition
+        .flatten()
+        .and_then(|n| serde_json::to_string(&n).ok())
+}
+
 /// Legt ein Rezept mit der Kennung `uid` an (auch vom Abgleich und vom Datei-Import genutzt).
 pub async fn insert(
     db: &SqlitePool,
@@ -549,8 +597,8 @@ pub async fn insert(
     let seq = crate::sync::next_seq(&mut tx).await?;
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO recipes (uid, version, seq, name, description, category_id, servings, servings_unit, prep_minutes, cook_minutes,
-           source_url, source_name, image, photos, notes, created_by, created_at, updated_at)
-         VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+           source_url, source_name, image, photos, nutrition, notes, created_by, created_at, updated_at)
+         VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(uid)
     .bind(seq)
@@ -565,6 +613,7 @@ pub async fn insert(
     .bind(&r.source_name)
     .bind(&r.image)
     .bind(photos_json(r))
+    .bind(nutrition_json(r))
     .bind(&r.notes)
     .bind(user)
     .bind(t)
@@ -611,7 +660,8 @@ pub async fn replace(db: &SqlitePool, id: i64, r: &RecipeInput) -> ApiResult<()>
     let seq = crate::sync::next_seq(&mut tx).await?;
     let updated = sqlx::query(
         "UPDATE recipes SET name = ?, description = ?, category_id = ?, servings = ?, servings_unit = ?,
-           prep_minutes = ?, cook_minutes = ?, source_url = ?, source_name = ?, image = ?, photos = ?, notes = ?, updated_at = ?,
+           prep_minutes = ?, cook_minutes = ?, source_url = ?, source_name = ?, image = ?, photos = ?,
+           nutrition = CASE WHEN ? THEN ? ELSE nutrition END, notes = ?, updated_at = ?,
            version = version + 1, seq = ?
          WHERE id = ?",
     )
@@ -626,6 +676,8 @@ pub async fn replace(db: &SqlitePool, id: i64, r: &RecipeInput) -> ApiResult<()>
     .bind(&r.source_name)
     .bind(&r.image)
     .bind(photos_json(r))
+    .bind(r.nutrition.is_some())
+    .bind(nutrition_json(r))
     .bind(&r.notes)
     .bind(now())
     .bind(seq)

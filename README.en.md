@@ -44,6 +44,16 @@
   apps use "Share" → Codex Culinarium: Android opens the import right away; on iPhone and
   iPad the share sheet shows title and photo, "Save" adds the recipe to a queue with no
   limit, and the app imports everything waiting the next time it opens
+- **Recipe from a photo:** photograph a cookbook page, magazine or note, several pages if
+  needed. The text is read on the device (Android: Tesseract, iPhone and iPad: iOS text
+  recognition), nothing leaves the phone. Printed text works well, handwriting only
+  partly. Uncertain lines are marked before you save
+- **Recipe from text:** paste a message, email or PDF text, or send it via “Share”. The app
+  separates title, ingredients and steps; you can reassign every line before saving
+- **Nutrition:** calories, protein, fat and carbohydrates per serving, filled in on import if
+  the source provides them, or entered by hand
+- **Send:** a recipe as text or PDF to friends, with the amounts as currently set. Codex
+  Culinarium can read that text back in
 - **Search** across names, ingredients, tags and steps, ignoring accents
 - **Personal marks:** favourites, "want to cook", your own rating and "last cooked",
   kept per user
@@ -121,6 +131,7 @@ enters their own list.
 
 **The app** stores recipes, photos, plan and settings on the device. It only talks to
 your own server, your GoodsList server and recipe pages whose link you enter for import.
+Photos for “From a photo” are read by the device itself; they are neither stored nor transmitted.
 No ads, no usage analytics, no crash reports.
 
 **The server** collects no data for third parties. The only outgoing traffic is fetching

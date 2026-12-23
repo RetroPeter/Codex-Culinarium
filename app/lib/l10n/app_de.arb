@@ -96,12 +96,12 @@
   "showList": "Als Liste zeigen",
   "uncategorized": "Ohne Kategorie",
   "noRecipesYet": "Noch keine Rezepte",
-  "noRecipesYetHint": "Lege dein erstes Rezept an oder hole eins aus einem Link.",
+  "noRecipesYetHint": "Lege dein erstes Rezept an oder hole eins aus einem Link, Foto oder Text.",
   "addRecipe": "Rezept hinzufügen",
   "nothingFound": "Nichts gefunden",
   "newRecipe": "Neues Rezept",
   "newRecipeHint": "Selbst eintippen",
-  "importFromLink": "Aus Link importieren",
+  "importFromLink": "Aus einem Link",
   "importFromLinkHint": "Rezeptseite aus dem Internet übernehmen",
   "minutesShort": "Min.",
   "hoursShort": "Std.",
@@ -549,6 +549,63 @@
   },
   "markFavorite": "Als Favorit markieren",
   "unmarkFavorite": "Kein Favorit mehr",
+  "nutrition": "Nährwerte",
+  "perServing": "pro Portion",
+  "nutritionPerServing": "Nährwerte pro Portion",
+  "nutritionHint": "Kommen beim Import mit, wenn die Seite sie angibt. Leere Felder erscheinen nicht im Rezept.",
+  "energy": "Brennwert",
+  "protein": "Eiweiß",
+  "fat": "Fett",
+  "carbs": "Kohlenhydrate",
+  "importFromPhoto": "Aus einem Foto",
+  "importFromPhotoHint": "Kochbuch, Zeitschrift oder Zettel abfotografieren",
+  "importFromText": "Aus einem Text",
+  "importFromTextHint": "Aus WhatsApp, E-Mail oder PDF einfügen",
+  "textExplain": "Den ganzen Text einfügen. Titel, Zutaten und Schritte trennt die App selbst.",
+  "checkTitle": "Kurz prüfen",
+  "checkExplain": "Steht etwas an der falschen Stelle? Rechts antippen und ändern.",
+  "checkUnsure": "Zeilen mit Ausrufezeichen waren schlecht lesbar.",
+  "toRecipe": "Weiter zum Rezept",
+  "kindTitle": "Titel",
+  "kindServings": "Portionen",
+  "kindTime": "Zeit",
+  "kindGroup": "Gruppe",
+  "kindIngredient": "Zutat",
+  "kindStep": "Schritt",
+  "kindSkip": "Weglassen",
+  "pageOf": "Seite {n} von {total}",
+  "@pageOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "morePages": "Weitere Seite",
+  "photoStaysHere": "Das Foto wird nur auf diesem Gerät gelesen.",
+  "readingPhoto": "Text wird gelesen …",
+  "noTextFound": "Auf dem Foto wurde kein Text erkannt. Fotografiere die Seite gerade, scharf und mit gutem Licht.",
+  "sendRecipe": "Rezept verschicken",
+  "sendRecipeMenu": "Verschicken",
+  "sendWithPhoto": "Foto mitschicken",
+  "sendWithPhotoHint": "Manche Messenger kürzen dann lange Texte",
+  "sendAmounts": "Mengen für {servings}, wie gerade eingestellt",
+  "@sendAmounts": {
+    "placeholders": {
+      "servings": {
+        "type": "String"
+      }
+    }
+  },
+  "asText": "Als Text",
+  "asTextHint": "Für WhatsApp, Signal oder E-Mail",
+  "asPdf": "Als PDF",
+  "asPdfHint": "Rezeptblatt auf A4, wie beim Drucken",
+  "copyText": "Text kopieren",
+  "textCopied": "Text kopiert",
   "source": "Quelle",
   "printRecipe": "Drucken",
   "otherDate": "Anderes Datum …",

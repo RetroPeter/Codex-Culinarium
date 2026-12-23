@@ -80,6 +80,10 @@ class _EditorPageState extends State<EditorPage> {
   final _servingsUnit = TextEditingController();
   final _prep = TextEditingController();
   final _cook = TextEditingController();
+  final _kcal = TextEditingController();
+  final _protein = TextEditingController();
+  final _fat = TextEditingController();
+  final _carbs = TextEditingController();
   final _notes = TextEditingController();
   final _source = TextEditingController();
   final _tag = TextEditingController();
@@ -100,6 +104,10 @@ class _EditorPageState extends State<EditorPage> {
     _servingsUnit.text = _d.servingsUnit;
     _prep.text = _d.prepMinutes?.toString() ?? '';
     _cook.text = _d.cookMinutes?.toString() ?? '';
+    final n = _d.nutrition;
+    for (final (c, v) in [(_kcal, n?.kcal), (_protein, n?.protein), (_fat, n?.fat), (_carbs, n?.carbs)]) {
+      c.text = v == null ? '' : formatNumber(v);
+    }
     _notes.text = _d.notes;
     _source.text = _d.sourceUrl ?? '';
     _category = _d.category;
@@ -147,7 +155,21 @@ class _EditorPageState extends State<EditorPage> {
 
   @override
   void dispose() {
-    for (final c in [_name, _description, _servings, _servingsUnit, _prep, _cook, _notes, _source, _tag]) {
+    for (final c in [
+      _name,
+      _description,
+      _servings,
+      _servingsUnit,
+      _prep,
+      _cook,
+      _kcal,
+      _protein,
+      _fat,
+      _carbs,
+      _notes,
+      _source,
+      _tag,
+    ]) {
       c.dispose();
     }
     for (final r in _rows) {
@@ -312,6 +334,14 @@ class _EditorPageState extends State<EditorPage> {
     int? minutes(TextEditingController c) => int.tryParse(c.text.trim());
     _d.prepMinutes = minutes(_prep);
     _d.cookMinutes = minutes(_cook);
+    final nutrition = <double?>[];
+    for (final c in [_kcal, _protein, _fat, _carbs]) {
+      final v = double.tryParse(c.text.trim().replaceAll(',', '.'));
+      if (c.text.trim().isNotEmpty && (v == null || !v.isFinite || v < 0 || v > 100000)) return l.errAmount(c.text);
+      nutrition.add(v);
+    }
+    final [kcal, protein, fat, carbs] = nutrition;
+    _d.nutrition = Nutrition(kcal: kcal, protein: protein, fat: fat, carbs: carbs).orNull;
     _d.notes = _notes.text.trim();
     final src = _source.text.trim();
     _d.sourceUrl = src.isEmpty ? null : (src.contains('://') ? src : 'https://$src');
@@ -540,6 +570,30 @@ class _EditorPageState extends State<EditorPage> {
                     ),
                   ],
                 ),
+
+                label(l.nutritionPerServing),
+                Text(l.nutritionHint, style: t.bodySmall),
+                const SizedBox(height: 10),
+                for (final pair in [
+                  [(_kcal, l.energy, 'kcal'), (_protein, l.protein, 'g')],
+                  [(_fat, l.fat, 'g'), (_carbs, l.carbs, 'g')],
+                ]) ...[
+                  Row(
+                    children: [
+                      for (final (i, (c, name, unit)) in pair.indexed) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        Expanded(
+                          child: TextFormField(
+                            controller: c,
+                            decoration: InputDecoration(labelText: name, suffixText: unit),
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                ],
 
                 label(l.ingredients),
                 ReorderableListView.builder(

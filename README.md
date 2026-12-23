@@ -47,6 +47,17 @@
   direkt; auf iPhone und iPad zeigt das Teilen-Fenster Titel und Foto, „Speichern“ legt
   das Rezept in eine Warteliste ohne Obergrenze, und die App übernimmt beim nächsten
   Öffnen alle wartenden Rezepte
+- **Rezept aus einem Foto:** Kochbuchseite, Zeitschrift oder Zettel abfotografieren, auch
+  mehrere Seiten. Der Text wird auf dem Gerät gelesen (Android: Tesseract, iPhone und iPad:
+  Texterkennung von iOS), nichts verlässt das Handy. Gedruckter Text klappt gut,
+  Handschrift nur teilweise. Unsichere Stellen sind vor dem Speichern markiert
+- **Rezept aus einem Text:** Nachricht, E-Mail oder PDF-Text einfügen oder über „Teilen“
+  schicken. Titel, Zutaten und Schritte trennt die App selbst; vor dem Speichern lässt sich
+  jede Zeile umstellen
+- **Nährwerte:** Kalorien, Eiweiß, Fett und Kohlenhydrate je Portion. Sie kommen beim Import
+  mit, wenn die Quelle sie angibt, oder werden eingetragen
+- **Verschicken:** Rezept als Text oder PDF an Freunde, mit den gerade eingestellten Mengen.
+  Den Text kann Codex Culinarium wieder einlesen
 - **Suche** über Namen, Zutaten, Schlagwörter und Schritte; Umlaute sind egal
   („kurbis“ findet „Kürbis“)
 - **Persönliches:** Favoriten, „Will ich kochen“, eigene Bewertung und „Zuletzt gekocht“,
@@ -130,7 +141,8 @@ Jeder Benutzer trägt seine eigene Liste ein.
 
 **Die App** speichert Rezepte, Fotos, Plan und Einstellungen auf dem Gerät. Sie spricht
 nur mit deinem eigenen Server, deinem GoodsList-Server und mit Rezeptseiten, deren Link
-du zum Import eingibst. Keine Werbung, keine Nutzungsanalyse, keine Absturzberichte.
+du zum Import eingibst. Fotos für „Aus einem Foto“ liest das Gerät selbst; sie werden nicht
+gespeichert oder übertragen. Keine Werbung, keine Nutzungsanalyse, keine Absturzberichte.
 
 **Der Server** sammelt keine Daten für Dritte. Nach außen geht nur der Abruf einer
 Rezeptseite, wenn jemand in der Weboberfläche einen Link importiert, und die Weitergabe

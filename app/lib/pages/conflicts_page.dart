@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../core/format.dart';
 import '../core/models.dart';
 import '../core/scope.dart';
 import '../data/kitchen.dart';
@@ -168,6 +169,8 @@ class _Side extends StatelessWidget {
             line(l.recipeName, r.name, o != null && o.name != r.name),
             line(l.servings, '${r.servings}', o != null && o.servings != r.servings),
             line(l.ingredients, '${r.ingredients.length} – ${ings(r)}', o != null && ings(o) != ings(r)),
+            if (r.nutrition != null || o?.nutrition != null)
+              line(l.nutrition, nutritionText(r.nutrition, l), o != null && o.nutrition != r.nutrition),
             line(l.preparation, l.stepsCount(r.steps.length), o != null && steps(o) != steps(r)),
             if (r.notes.isNotEmpty || (o?.notes.isNotEmpty ?? false))
               line(l.notes, r.notes.isEmpty ? '–' : r.notes, o != null && o.notes != r.notes),

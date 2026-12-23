@@ -249,7 +249,7 @@ class LDe extends L {
 
   @override
   String get noRecipesYetHint =>
-      'Lege dein erstes Rezept an oder hole eins aus einem Link.';
+      'Lege dein erstes Rezept an oder hole eins aus einem Link, Foto oder Text.';
 
   @override
   String get addRecipe => 'Rezept hinzufügen';
@@ -264,7 +264,7 @@ class LDe extends L {
   String get newRecipeHint => 'Selbst eintippen';
 
   @override
-  String get importFromLink => 'Aus Link importieren';
+  String get importFromLink => 'Aus einem Link';
 
   @override
   String get importFromLinkHint => 'Rezeptseite aus dem Internet übernehmen';
@@ -1076,6 +1076,135 @@ class LDe extends L {
 
   @override
   String get unmarkFavorite => 'Kein Favorit mehr';
+
+  @override
+  String get nutrition => 'Nährwerte';
+
+  @override
+  String get perServing => 'pro Portion';
+
+  @override
+  String get nutritionPerServing => 'Nährwerte pro Portion';
+
+  @override
+  String get nutritionHint =>
+      'Kommen beim Import mit, wenn die Seite sie angibt. Leere Felder erscheinen nicht im Rezept.';
+
+  @override
+  String get energy => 'Brennwert';
+
+  @override
+  String get protein => 'Eiweiß';
+
+  @override
+  String get fat => 'Fett';
+
+  @override
+  String get carbs => 'Kohlenhydrate';
+
+  @override
+  String get importFromPhoto => 'Aus einem Foto';
+
+  @override
+  String get importFromPhotoHint =>
+      'Kochbuch, Zeitschrift oder Zettel abfotografieren';
+
+  @override
+  String get importFromText => 'Aus einem Text';
+
+  @override
+  String get importFromTextHint => 'Aus WhatsApp, E-Mail oder PDF einfügen';
+
+  @override
+  String get textExplain =>
+      'Den ganzen Text einfügen. Titel, Zutaten und Schritte trennt die App selbst.';
+
+  @override
+  String get checkTitle => 'Kurz prüfen';
+
+  @override
+  String get checkExplain =>
+      'Steht etwas an der falschen Stelle? Rechts antippen und ändern.';
+
+  @override
+  String get checkUnsure => 'Zeilen mit Ausrufezeichen waren schlecht lesbar.';
+
+  @override
+  String get toRecipe => 'Weiter zum Rezept';
+
+  @override
+  String get kindTitle => 'Titel';
+
+  @override
+  String get kindServings => 'Portionen';
+
+  @override
+  String get kindTime => 'Zeit';
+
+  @override
+  String get kindGroup => 'Gruppe';
+
+  @override
+  String get kindIngredient => 'Zutat';
+
+  @override
+  String get kindStep => 'Schritt';
+
+  @override
+  String get kindSkip => 'Weglassen';
+
+  @override
+  String pageOf(int n, int total) {
+    return 'Seite $n von $total';
+  }
+
+  @override
+  String get morePages => 'Weitere Seite';
+
+  @override
+  String get photoStaysHere => 'Das Foto wird nur auf diesem Gerät gelesen.';
+
+  @override
+  String get readingPhoto => 'Text wird gelesen …';
+
+  @override
+  String get noTextFound =>
+      'Auf dem Foto wurde kein Text erkannt. Fotografiere die Seite gerade, scharf und mit gutem Licht.';
+
+  @override
+  String get sendRecipe => 'Rezept verschicken';
+
+  @override
+  String get sendRecipeMenu => 'Verschicken';
+
+  @override
+  String get sendWithPhoto => 'Foto mitschicken';
+
+  @override
+  String get sendWithPhotoHint => 'Manche Messenger kürzen dann lange Texte';
+
+  @override
+  String sendAmounts(String servings) {
+    return 'Mengen für $servings, wie gerade eingestellt';
+  }
+
+  @override
+  String get asText => 'Als Text';
+
+  @override
+  String get asTextHint => 'Für WhatsApp, Signal oder E-Mail';
+
+  @override
+  String get asPdf => 'Als PDF';
+
+  @override
+  String get asPdfHint => 'Rezeptblatt auf A4, wie beim Drucken';
+
+  @override
+  String get copyText => 'Text kopieren';
+
+  @override
+  String get textCopied => 'Text kopiert';
 
   @override
   String get source => 'Quelle';

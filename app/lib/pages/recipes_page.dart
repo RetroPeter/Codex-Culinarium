@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/app_settings.dart';
 import '../core/format.dart';
 import '../core/models.dart';
+import '../core/ocr.dart';
 import '../core/scope.dart';
 import '../data/kitchen.dart';
 import '../l10n/app_localizations.dart';
@@ -12,7 +13,9 @@ import '../widgets/logo.dart';
 import 'editor_page.dart';
 import 'import_sheet.dart';
 import 'conflicts_page.dart';
+import 'photo_import_page.dart';
 import 'recipe_page.dart';
+import 'text_import_page.dart';
 
 enum _Filter { all, favorites, want }
 
@@ -79,17 +82,35 @@ class _RecipesPageState extends State<RecipesPage> {
               subtitle: Text(l.importFromLinkHint),
               onTap: () => Navigator.pop(ctx, 'link'),
             ),
+            if (Ocr.available)
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: Text(l.importFromPhoto),
+                subtitle: Text(l.importFromPhotoHint),
+                onTap: () => Navigator.pop(ctx, 'photo'),
+              ),
+            ListTile(
+              leading: const Icon(Icons.notes),
+              title: Text(l.importFromText),
+              subtitle: Text(l.importFromTextHint),
+              onTap: () => Navigator.pop(ctx, 'text'),
+            ),
             const SizedBox(height: 12),
           ],
         ),
       ),
     );
     if (!mounted || choice == null) return;
-    if (choice == 'new') {
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EditorPage()));
-    } else {
-      await showImportSheet(context);
-    }
+    if (choice == 'link') return showImportSheet(context);
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => switch (choice) {
+          'photo' => const PhotoImportPage(),
+          'text' => const TextImportPage(),
+          _ => const EditorPage(),
+        },
+      ),
+    );
   }
 
   @override

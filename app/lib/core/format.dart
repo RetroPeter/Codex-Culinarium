@@ -1,3 +1,4 @@
+import '../l10n/app_localizations.dart';
 import 'models.dart';
 
 /// Einheiten, bei denen Brüche besser lesbar sind als Kommazahlen („½ TL“ statt „0,5 TL“)
@@ -189,4 +190,16 @@ String amountInput(Ingredient i, String decimal) {
   if (i.amount == null) return '';
   final a = formatAmount(i.amount!, i.unit, decimal: decimal);
   return i.amountMax == null ? a : '$a-${formatAmount(i.amountMax!, i.unit, decimal: decimal)}';
+}
+
+/// „415 kcal · 18 g Eiweiß · 19 g Fett“; „–“ ohne Angaben
+String nutritionText(Nutrition? n, L l) {
+  if (n == null) return '–';
+  String num(double v) => formatNumber(v, decimal: l.decimal);
+  return [
+    if (n.kcal != null) '${num(n.kcal!)} kcal',
+    if (n.protein != null) '${num(n.protein!)} g ${l.protein}',
+    if (n.fat != null) '${num(n.fat!)} g ${l.fat}',
+    if (n.carbs != null) '${num(n.carbs!)} g ${l.carbs}',
+  ].join(' · ');
 }

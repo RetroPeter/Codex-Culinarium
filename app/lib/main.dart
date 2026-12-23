@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/app_settings.dart';
@@ -16,12 +17,25 @@ import 'theme/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(_bundledLicenses);
   final session = await Session.load();
   final settings = await AppSettings.load();
   final kitchen = await Kitchen.open();
   final timers = await CookTimers.load();
   kitchen.goodsTarget = () => settings.goodsTarget;
   runApp(CulinariumApp(session: session, settings: settings, kitchen: kitchen, timers: timers));
+}
+
+/// Lizenzen mitgelieferter Bestandteile, die kein Dart-Paket sind (Einstellungen → Über → Lizenzen)
+Stream<LicenseEntry> _bundledLicenses() async* {
+  for (final (names, file) in const [
+    (['Tesseract', 'Tesseract4Android'], 'Apache-2.0'),
+    (['Leptonica'], 'BSD-Leptonica'),
+    (['Fraunces'], 'OFL-Fraunces'),
+    (['Instrument Sans'], 'OFL-InstrumentSans'),
+  ]) {
+    yield LicenseEntryWithLineBreaks(names, await rootBundle.loadString('assets/licenses/$file.txt'));
+  }
 }
 
 class CulinariumApp extends StatefulWidget {

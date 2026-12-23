@@ -111,6 +111,7 @@ fn soup() -> Value {
         "servings_unit": "Portionen",
         "prep_minutes": 15,
         "cook_minutes": 20,
+        "nutrition": {"kcal": 210, "protein": 4.5, "fat": 9, "carbs": 27},
         "tags": ["vegan", "Herbst"],
         "ingredients": [
             {"amount": 1, "unit": "kg", "food": "Hokkaido-Kürbis"},
@@ -1057,4 +1058,45 @@ async fn sync_between_devices() {
     )
     .await;
     assert_eq!(s, StatusCode::FORBIDDEN);
+}
+
+/// Apps vor 1.0.9 schicken keine Nährwerte mit; gespeicherte dürfen dabei nicht verschwinden.
+#[tokio::test]
+async fn nutrition_survives_older_apps() {
+    let ctx = ctx_with(false).await;
+    let a = admin(&ctx).await;
+    let push = |version: i64, recipe: Value| json!({"uid": "naehrwerte-1", "base_version": version, "recipe": recipe});
+    let path = "/api/v1/sync/recipe";
+    let mut r = soup();
+    let (s, v) = call(&ctx, "POST", path, Some(&a), Some(push(0, r.clone()))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let stored = async || {
+        let (_, all) = call(&ctx, "GET", "/api/v1/sync?since=0", Some(&a), None).await;
+        all["recipes"][0].clone()
+    };
+    assert_eq!(stored().await["nutrition"]["kcal"], 210.0);
+
+    // Ältere App ändert den Namen und kennt das Feld nicht
+    let mut old = r.clone();
+    old.as_object_mut().unwrap().remove("nutrition");
+    old["name"] = json!("Umbenannt");
+    let (s, _) = call(&ctx, "POST", path, Some(&a), Some(push(1, old))).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(stored().await["name"], "Umbenannt");
+    assert_eq!(stored().await["nutrition"]["protein"], 4.5);
+
+    // Unsinn wird abgelehnt
+    r["nutrition"] = json!({"kcal": -5});
+    let (s, v) = call(&ctx, "POST", path, Some(&a), Some(push(2, r.clone()))).await;
+    assert_eq!(
+        (s, v["code"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("invalid_nutrition"))
+    );
+
+    // Ausdrücklich geleert: weg, das Feld bleibt aber in der Antwort
+    r["nutrition"] = json!({"kcal": null});
+    let (s, _) = call(&ctx, "POST", path, Some(&a), Some(push(2, r))).await;
+    assert_eq!(s, StatusCode::OK);
+    let last = stored().await;
+    assert_eq!(last.get("nutrition"), Some(&Value::Null));
 }

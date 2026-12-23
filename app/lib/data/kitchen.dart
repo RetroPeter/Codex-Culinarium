@@ -748,8 +748,11 @@ class Kitchen extends ChangeNotifier {
 
   /// Serverfassung übernehmen (Persönliches bleibt, falls hier noch nicht abgeglichen)
   void _adopt(Json server, int version) {
-    final r = Recipe.fromJson(server);
-    final old = _recipes[r.id];
+    final old = _recipes[(server['uid'] ?? server['id']).toString()];
+    // Server vor 1.0.9 kennen keine Nährwerte: die eigenen behalten
+    final r = Recipe.fromJson(
+      server.containsKey('nutrition') ? server : {...server, 'nutrition': old?.recipe.nutrition?.toJson()},
+    );
     final keepMarks = old != null && old.marksDirty;
     final merged = keepMarks
         ? Recipe.fromJson({
