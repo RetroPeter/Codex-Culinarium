@@ -152,18 +152,19 @@ Container-Protokoll aufbewahrt.
 
 ## Build (GitHub Actions)
 
-`.github/workflows/docker.yml` baut das Server-Image bei jedem Versions-Tag (`v*`) sowie
-manuell über „Run workflow“. Vorher laufen `cargo clippy` (Warnungen gelten als Fehler)
-und `cargo test`. Das Image wird unter `ghcr.io/retropeter/codex-culinarium` mit `latest` und
+Alle Builds starten nur mit einer neuen Version: Ein veröffentlichtes Release legt den Tag
+`vX.Y.Z` an und löst sie gemeinsam aus.
+
+`.github/workflows/docker.yml` baut das Server-Image. Vorher laufen `cargo clippy`
+(Warnungen gelten als Fehler) und `cargo test`. Das Image wird unter `ghcr.io/retropeter/codex-culinarium` mit `latest` und
 der Versionsnummer veröffentlicht.
 
-Die Android-App entsteht mit jedem Release: `android-release.yml` baut die signierte APK und
-hängt sie mit Prüfsumme an das Release, sobald es veröffentlicht wird.
+`android-release.yml` baut die signierte APK und hängt sie mit Prüfsumme an das Release.
 
-Die iOS-Apps entstehen nur auf Knopfdruck („Run workflow“):
+Für iPhone und iPad gibt es zwei Läufe:
 
 - `ios.yml`: unsignierte IPA zum Testen
-- `ios-store.yml`: signierte IPA für den App Store, wahlweise direkt zu TestFlight
+- `ios-store.yml`: signierte IPA für den App Store, geht direkt zu TestFlight
 
 Schlüssel und Zertifikate liegen als Repository-Secrets bei GitHub, nie im Repo.
 

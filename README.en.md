@@ -141,18 +141,19 @@ address; the entries stay as long as Docker keeps the container log.
 
 ## Build (GitHub Actions)
 
-`.github/workflows/docker.yml` builds the server image on every version tag (`v*`) and
-manually via "Run workflow". `cargo clippy` (warnings are errors) and `cargo test` run
-first. The image is published as `ghcr.io/retropeter/codex-culinarium` with `latest` and the
+All builds start only with a new version: publishing a release creates the tag `vX.Y.Z` and
+triggers them together.
+
+`.github/workflows/docker.yml` builds the server image. `cargo clippy` (warnings are errors)
+and `cargo test` run first. The image is published as `ghcr.io/retropeter/codex-culinarium` with `latest` and the
 version number.
 
-The Android app is built with every release: `android-release.yml` builds the signed APK and
-attaches it with a checksum to the release as soon as it is published.
+`android-release.yml` builds the signed APK and attaches it with a checksum to the release.
 
-The iOS apps are only built on demand ("Run workflow"):
+There are two runs for iPhone and iPad:
 
 - `ios.yml`: unsigned IPA for testing
-- `ios-store.yml`: signed IPA for the App Store, optionally straight to TestFlight
+- `ios-store.yml`: signed IPA for the App Store, goes straight to TestFlight
 
 Keys and certificates are stored as repository secrets on GitHub, never in the repo.
 

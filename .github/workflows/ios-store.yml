@@ -1,15 +1,11 @@
 name: iOS-Store
 
-# Signierte IPA für den App Store; läuft nur von Hand („Run workflow“).
-# Wahlweise direkt zu TestFlight hochladen, die IPA liegt immer auch als Download bereit.
+# Signierte IPA für den App Store; läuft bei jeder neuen Version (Tag vX.Y.Z)
+# und geht direkt zu TestFlight. Die IPA liegt auch als Download am Lauf bereit.
 # Build-Nummer = Laufnummer dieses Workflows.
 on:
-  workflow_dispatch:
-    inputs:
-      testflight:
-        description: "Direkt zu TestFlight hochladen"
-        type: boolean
-        default: true
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -140,7 +136,6 @@ jobs:
           name: Codex-Culinarium-iOS-Store
           path: app/Codex-Culinarium-*.ipa
       - name: Zu TestFlight hochladen
-        if: inputs.testflight
         uses: apple-actions/upload-testflight-build@v5
         with:
           app-path: app/${{ steps.name.outputs.ipa }}

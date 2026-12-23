@@ -1,8 +1,9 @@
 name: iOS-App
 
-# Unsignierte IPA für iPhone und iPad; läuft nur von Hand („Run workflow“).
+# Unsignierte IPA für iPhone und iPad; läuft bei jeder neuen Version (Tag vX.Y.Z).
 on:
-  workflow_dispatch:
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: read
