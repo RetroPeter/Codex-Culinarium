@@ -54,6 +54,7 @@ pub fn app(state: state::AppState) -> Router {
         )
         .route("/sync", get(sync::changes))
         .route("/sync/recipe", post(sync::push_recipe))
+        .route("/sync/category", post(catalog::change_category))
         .route("/sync/plan", post(sync::push_plan))
         .route("/sync/mark", post(sync::push_mark))
         .route("/import/url", post(recipes::import_url))

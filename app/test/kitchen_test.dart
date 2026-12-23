@@ -338,4 +338,94 @@ void main() {
     await a.sync();
     expect((a.syncState, a.lastError), (SyncState.idle, null));
   }, skip: url == null ? 'CULINARIUM_TEST_URL fehlt' : null);
+
+  test('Kategorien: Löschen, Umbenennen und Anlegen gelten auf allen Geräten', () async {
+    final a = await device('kat-a');
+    final b = await device('kat-b');
+    final tag = '${DateTime.now().microsecondsSinceEpoch}';
+    final (old, renamed, empty) = ('Alt $tag', 'Neu $tag', 'Leer $tag');
+    a.connect(await login(), key: 'k');
+    await a.sync();
+    final r = await a.save(null, RecipeDraft(name: 'Kat $tag', category: old));
+    a.addCategory(empty);
+    await a.sync();
+    b.connect(await login(), key: 'k');
+    await b.sync();
+    expect(b.allCategories, containsAll([old, empty]));
+
+    // Auch wenn das andere Gerät die alte Liste noch hat
+    a
+      ..renameCategory(old, renamed)
+      ..deleteCategory(empty);
+    await a.sync();
+    await a.sync();
+    await b.sync();
+    for (final k in [a, b]) {
+      expect(k.allCategories, contains(renamed));
+      expect(k.allCategories.toSet().intersection({old, empty}), isEmpty);
+      expect(k.recipe(r.id)!.category, renamed);
+      expect(k.conflicts, isEmpty);
+    }
+
+    // Umbenennen auf einen vorhandenen Namen führt zusammen
+    b.addCategory(empty);
+    b.renameCategory(renamed, empty);
+    expect(b.allCategories.where((c) => c == empty), hasLength(1));
+    await b.sync();
+    await a.sync();
+    expect((a.recipe(r.id)!.category, a.allCategories.contains(renamed)), (empty, false));
+    a.deleteCategory(empty);
+    await a.sync();
+    await b.sync();
+    expect((b.recipe(r.id)!.category, b.allCategories.contains(empty)), (null, false));
+  }, skip: url == null ? 'CULINARIUM_TEST_URL fehlt' : null);
+
+  test('Kategorien mit einem Server vor 1.0.11: gilt hier und wird nach seinem Update nachgeholt', () async {
+    var updated = false;
+    final got = <Object?>[];
+    final server = await HttpServer.bind('127.0.0.1', 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((q) async {
+      final body = await utf8.decodeStream(q);
+      final path = q.uri.path.replaceFirst('/api/v1', '');
+      final known = path != '/sync/category' || updated;
+      if (known && q.method == 'POST') got.add(jsonDecode(body));
+      q.response
+        ..statusCode = known ? 200 : 404
+        ..headers.contentType = ContentType.json
+        ..write(
+          jsonEncode(switch (path) {
+            '/system' => {'name': 'Codex Culinarium Server', 'version': '1.0.10'},
+            '/sync' => {
+              'seq': 1,
+              for (final k in ['recipes', 'deleted_recipes', 'plan', 'deleted_plan', 'marks']) k: <Object>[],
+              'categories': [
+                {'name': 'Suppen'},
+                {'name': 'Salate'},
+              ],
+            },
+            _ => {'code': 'not_found'},
+          }),
+        );
+      await q.response.close();
+    });
+    final dir = await Directory.systemTemp.createTemp('rz-kat');
+    var k = await Kitchen.withFiles(await LocalFiles.at(dir));
+    final api = Api('http://127.0.0.1:${server.port}');
+    k.connect(api, key: 'k');
+    await k.sync();
+    k.deleteCategory('Suppen');
+    await k.sync();
+    expect(k.allCategories, ['Salate']);
+    expect(k.syncState, SyncState.idle);
+    await k.flush();
+    k = await Kitchen.withFiles(await LocalFiles.at(dir));
+    updated = true;
+    k.connect(api, key: 'k');
+    await k.sync();
+    await k.sync();
+    expect(got, [
+      {'from': 'Suppen', 'to': null},
+    ]);
+  });
 }

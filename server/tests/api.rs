@@ -269,6 +269,73 @@ async fn recipe_content_and_validation() {
     assert_eq!(pull(&ctx, &a).await["recipes"], json!([]));
 }
 
+/// Kategorien anlegen, umbenennen, zusammenführen und löschen; die Rezepte ziehen mit.
+#[tokio::test]
+async fn categories_change() {
+    let ctx = ctx_with(false).await;
+    let a = admin(&ctx).await;
+    push(&ctx, &a, "suppe-0001", 0, soup()).await;
+    let change = async |token: &str, from: Value, to: Value| {
+        let body = json!({"from": from, "to": to});
+        call(
+            &ctx,
+            "POST",
+            "/api/v1/sync/category",
+            Some(token),
+            Some(body),
+        )
+        .await
+        .0
+    };
+    let state = async || {
+        let all = pull(&ctx, &a).await;
+        let names: Vec<String> = all["categories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["name"].as_str().unwrap().to_owned())
+            .collect();
+        let r = &all["recipes"][0];
+        (names, r["category"].clone(), r["version"].as_i64().unwrap())
+    };
+    let ok = StatusCode::NO_CONTENT;
+    let (start, _, _) = state().await;
+    let place = start.iter().position(|c| c == "Suppen").unwrap();
+
+    assert_eq!(change(&a, Value::Null, json!("Grillen")).await, ok);
+    assert_eq!(change(&a, Value::Null, json!("grillen")).await, ok);
+    assert_eq!(state().await.0.len(), start.len() + 1);
+
+    // Umbenennen: gleicher Platz, die anderen Geräte sehen das Rezept als geändert
+    assert_eq!(change(&a, json!("Suppen"), json!("Eintöpfe")).await, ok);
+    let (names, category, version) = state().await;
+    assert_eq!(names[place], "Eintöpfe");
+    assert_eq!((category, version), (json!("Eintöpfe"), 2));
+    assert_eq!(change(&a, json!("Eintöpfe"), json!("EINTÖPFE")).await, ok);
+    assert_eq!(state().await.0[place], "EINTÖPFE");
+
+    // Zusammenführen und löschen; das Rezept bleibt
+    assert_eq!(change(&a, json!("EINTÖPFE"), json!("Grillen")).await, ok);
+    let (names, category, _) = state().await;
+    assert_eq!(names.len(), start.len());
+    assert_eq!(names[place], "Grillen");
+    assert_eq!(category, "Grillen");
+    assert_eq!(change(&a, json!("Grillen"), Value::Null).await, ok);
+    let (names, category, _) = state().await;
+    assert!(!names.contains(&"Grillen".to_owned()));
+    assert_eq!(category, Value::Null);
+    // Noch einmal dasselbe (Antwort ging verloren) schadet nicht
+    assert_eq!(change(&a, json!("Grillen"), Value::Null).await, ok);
+
+    let bad = StatusCode::BAD_REQUEST;
+    assert_eq!(change(&a, Value::Null, Value::Null).await, bad);
+    assert_eq!(change(&a, Value::Null, json!(" ")).await, bad);
+    assert_eq!(change(&a, Value::Null, json!("x".repeat(61))).await, bad);
+    let reader = user(&ctx, &a, "oma", false).await;
+    let s = change(&reader, Value::Null, json!("Neu")).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+}
+
 /// Zwei Geräte schicken im selben Moment eine Änderung auf derselben Grundlage:
 /// Genau eins darf durchkommen, das andere muss den Konflikt sehen.
 #[tokio::test(flavor = "multi_thread")]

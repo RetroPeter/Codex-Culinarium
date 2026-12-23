@@ -105,6 +105,9 @@ class Kitchen extends ChangeNotifier {
   final _plan = <String, _StoredPlan>{};
   final _conflicts = <String, (Json?, int)>{};
   List<String> _categoryOrder = [];
+
+  /// Kategorien angelegt (nur `to`), umbenannt oder gelöscht (nur `from`): noch nicht beim Server
+  final _categoryChanges = <({String? from, String? to})>[];
   final _outbox = <PendingShopping>[];
   int _seq = 0;
 
@@ -171,6 +174,7 @@ class Kitchen extends ChangeNotifier {
       });
       each(j['outbox'], (e) => _outbox.add(PendingShopping.fromJson(e)));
       _categoryOrder = [for (final c in j['category_order'] as List? ?? const []) c as String];
+      each(j['category_changes'], (e) => _categoryChanges.add((from: e['from'] as String?, to: e['to'] as String?)));
       for (final e in (j['conflicts'] as Map? ?? const {}).entries) {
         final v = e.value as Json;
         _conflicts[e.key as String] = (v['server'] as Json?, v['version'] as int? ?? 0);
@@ -197,6 +201,9 @@ class Kitchen extends ChangeNotifier {
       for (final e in _conflicts.entries) e.key: {'server': e.value.$1, 'version': e.value.$2},
     },
     'category_order': _categoryOrder,
+    'category_changes': [
+      for (final c in _categoryChanges) {'from': c.from, 'to': c.to},
+    ],
     'outbox': [for (final o in _outbox) o.toJson()],
   });
 
@@ -387,19 +394,27 @@ class Kitchen extends ChangeNotifier {
   }
 
   void renameCategory(String from, String to) {
-    _categoryOrder = [for (final c in _categoryOrder) c == from ? to : c];
+    _changeCategory((from: from, to: to));
     _rewrite((r) => r.category == from, (r) => r.copyWith(category: () => to));
   }
 
   void deleteCategory(String name) {
-    _categoryOrder.remove(name);
+    _changeCategory((from: name, to: null));
     _rewrite((r) => r.category == name, (r) => r.copyWith(category: () => null));
   }
 
   void addCategory(String name) {
-    if (!_categoryOrder.contains(name)) _categoryOrder.add(name);
-    _changed(sync: false);
+    _changeCategory((from: null, to: name));
+    _changed();
   }
+
+  void _changeCategory(({String? from, String? to}) change) {
+    _categoryOrder = _applyCategory(_categoryOrder, change);
+    if (_syncKey != null) _categoryChanges.add(change);
+  }
+
+  static List<String> _applyCategory(List<String> names, ({String? from, String? to}) change) =>
+      {for (final n in names) ?(n == change.from ? change.to : n), if (change.from == null) ?change.to}.toList();
 
   void orderCategories(List<String> names) {
     _categoryOrder = [...names, ..._categoryOrder.where((c) => !names.contains(c))];
@@ -610,6 +625,9 @@ class Kitchen extends ChangeNotifier {
       }
       _plan.removeWhere((_, p) => p.deleted);
       _conflicts.clear();
+      _categoryChanges
+        ..clear()
+        ..addAll([for (final c in _categoryOrder) (from: null, to: c)]);
       _seq = 0;
       _syncKey = key;
     }
@@ -691,6 +709,8 @@ class Kitchen extends ChangeNotifier {
     try {
       await _pushImages(api);
       final refused = await _pushRecipes(api);
+      // Erst danach: ein umbenanntes Rezept ist dann schon in der neuen Kategorie
+      await _pushCategories(api);
       await _pushMarks(api);
       await _pushPlan(api);
       await _pull(api);
@@ -776,6 +796,20 @@ class Kitchen extends ChangeNotifier {
       }
     }
     return refused;
+  }
+
+  Future<void> _pushCategories(Api api) async {
+    if (!_canEdit) return;
+    for (final c in _categoryChanges.toList()) {
+      try {
+        await api.post<void>('/sync/category', {'from': c.from, 'to': c.to});
+      } on ApiException catch (e) {
+        // Server vor 1.0.11: gilt bis zu seinem Update nur auf diesem Gerät
+        if (e.status == 404) return;
+        if (e.status != 400) rethrow;
+      }
+      _categoryChanges.remove(c);
+    }
   }
 
   Future<void> _pushMarks(Api api) async {
@@ -873,8 +907,10 @@ class Kitchen extends ChangeNotifier {
         lastCooked: () => m['last_cooked'] as int?,
       );
     }
-    final serverOrder = [for (final c in j['categories'] as List) (c as Json)['name'] as String];
-    _categoryOrder = [...serverOrder, ..._categoryOrder.where((c) => !serverOrder.contains(c))];
+    // Die Liste des Servers gilt, dazu das, was er noch nicht weiß
+    _categoryOrder = _categoryChanges.fold([
+      for (final c in j['categories'] as List) (c as Json)['name'] as String,
+    ], _applyCategory);
     _seq = j['seq'] as int? ?? _seq;
     if (_findLostPhotos) {
       _findLostPhotos = false;

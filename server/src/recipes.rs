@@ -115,7 +115,8 @@ fn too_long(s: &str, max: usize) -> bool {
     s.chars().count() > max
 }
 
-fn one_line(s: &str, max: usize) -> bool {
+/// Einzeiliger Text: zu lang oder mit Steuerzeichen?
+pub fn one_line(s: &str, max: usize) -> bool {
     too_long(s, max) || s.chars().any(char::is_control)
 }
 
@@ -330,7 +331,10 @@ pub async fn load(db: &SqlitePool, user: i64, id: i64) -> ApiResult<Detail> {
     Ok(detail)
 }
 
-async fn category_id(tx: &mut SqliteConnection, name: Option<&str>) -> sqlx::Result<Option<i64>> {
+pub async fn category_id(
+    tx: &mut SqliteConnection,
+    name: Option<&str>,
+) -> sqlx::Result<Option<i64>> {
     let Some(name) = name else { return Ok(None) };
     if let Some(id) = sqlx::query_scalar("SELECT id FROM categories WHERE name = ?")
         .bind(name)
