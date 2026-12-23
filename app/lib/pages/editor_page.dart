@@ -388,7 +388,7 @@ class _EditorPageState extends State<EditorPage> {
       return;
     }
     setState(() => _saving = true);
-    final saved = await context.kitchen.save(widget.recipe?.id, _d);
+    final saved = await context.kitchen.save(widget.recipe?.id, _d, base: widget.recipe);
     _dirty = false;
     if (mounted) Navigator.of(context).pop(saved);
   }

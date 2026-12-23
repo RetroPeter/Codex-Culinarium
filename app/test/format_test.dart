@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:codex_culinarium/core/format.dart';
 import 'package:codex_culinarium/core/models.dart';
+import 'package:codex_culinarium/data/shopping.dart';
 
 void main() {
   test('Mengen lesbar und umgerechnet', () {
@@ -30,6 +31,38 @@ void main() {
     expect(dayKey(weekStart(DateTime(2026, 12, 20))), '2026-12-14');
     expect(isoWeek(DateTime(2026, 12, 20)), 51);
     expect(isoWeek(DateTime(2027, 1, 1)), 53);
+  });
+
+  // Prüft die Zeitumstellung nur mit deutscher Zeitzone: TZ=Europe/Berlin flutter test
+  test('Wochen über die Zeitumstellung', () {
+    expect(isoWeek(DateTime(2026, 7, 20)), 30);
+    expect(isoWeek(DateTime(2026, 6, 29)), 27);
+    expect(dayKey(addDays(DateTime(2026, 10, 19), 7)), '2026-10-26');
+    expect(dayKey(addDays(DateTime(2026, 3, 30), -7)), '2026-03-23');
+    expect(dayKey(weekStart(DateTime(2026, 10, 25, 23, 30))), '2026-10-19');
+  });
+
+  test('Zutaten zusammenzählen', () {
+    const soup = Recipe(
+      id: '1',
+      name: 'Suppe',
+      ingredients: [
+        Ingredient(food: 'Zwiebeln', amount: 2),
+        Ingredient(food: 'Salz'),
+      ],
+    );
+    const pie = Recipe(
+      id: '2',
+      name: 'Kuchen',
+      ingredients: [
+        Ingredient(food: 'zwiebeln', amount: 1),
+        Ingredient(food: 'Salz', amount: 1),
+        Ingredient(food: 'Salz', amount: 1),
+      ],
+    );
+    final [onions, salt] = sumIngredients([(soup, 0.5), (pie, 1)]);
+    expect((onions.$1, onions.$3, onions.$4.join('+')), ('Zwiebeln', 2.0, 'Suppe+Kuchen'));
+    expect((salt.$1, salt.$3), ('Salz', null), reason: 'Ohne Menge bleibt die Summe offen');
   });
 
   test('Zutaten im Schritt finden', () {

@@ -198,7 +198,7 @@ Android-App (APK): `cd app && flutter build apk --release`.
 Tests der App, einschließlich Abgleich zweier Geräte über einen frisch gestarteten Server:
 
 ```
-CULINARIUM_TEST_URL=http://127.0.0.1:4040 flutter test
+TZ=Europe/Berlin CULINARIUM_TEST_URL=http://127.0.0.1:4040 flutter test
 ```
 
 ## Projektaufbau
@@ -206,10 +206,10 @@ CULINARIUM_TEST_URL=http://127.0.0.1:4040 flutter test
 ```
 server/src/lib.rs        alle Routen der API
 server/src/sync.rs       Abgleich: Änderungsnummern, Konflikte, gelöschte Einträge
-server/src/recipes.rs    Rezepte, Suche, persönliche Markierungen
+server/src/recipes.rs    Rezepte prüfen, laden und schreiben
 server/src/import.rs     Import per Link (geschützt gegen Zugriffe ins eigene Netz)
 server/src/parse.rs      Zutaten, Zeiten und Timer aus Text
-server/src/routes/       Benutzer, Wochenplan, Kategorien, GoodsList, Verwaltung
+server/src/routes/       Benutzer, Kategorien, GoodsList, Verwaltung
 server/migrations/       Datenbankstruktur
 server/tests/            Tests der API
 app/lib/data/kitchen.dart  Bestand auf dem Gerät und Abgleich

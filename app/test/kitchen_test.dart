@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -158,5 +159,183 @@ void main() {
     expect(a.lastError, isNull);
     expect(a.conflicts.keys, [gone.id]);
     expect(a.recipe(same.id)!.favorite, isTrue);
+  }, skip: url == null ? 'CULINARIUM_TEST_URL fehlt' : null);
+
+  test('beschädigte Datei: Lesbares bleibt, das Original wird beiseitegelegt', () async {
+    final dir = await Directory.systemTemp.createTemp('rz-kaputt');
+    final db = File('${dir.path}/daten.json');
+    final k = await Kitchen.withFiles(await LocalFiles.at(dir));
+    for (final n in ['A', 'B', 'C']) {
+      await k.save(null, RecipeDraft(name: n));
+    }
+    await k.flush();
+    final j = jsonDecode(await db.readAsString()) as Json;
+    ((j['recipes'] as List)[1] as Json)['recipe'] = 'kaputt';
+    await db.writeAsString(jsonEncode(j));
+
+    Future<List<File>> copies() async => [
+      await for (final f in dir.list())
+        if (f is File && f.path.contains('daten-defekt-')) f,
+    ];
+    final again = await Kitchen.withFiles(await LocalFiles.at(dir));
+    expect([for (final r in again.recipes) r.name], ['A', 'C']);
+    await again.flush();
+    expect(await (await copies()).single.readAsString(), jsonEncode(j));
+
+    await db.writeAsBytes([0x7b, 0xff, 0xfe]);
+    expect((await Kitchen.withFiles(await LocalFiles.at(dir))).recipes, isEmpty);
+    expect(await copies(), hasLength(2));
+  });
+
+  test('Fotos, die kein Rezept mehr braucht, verschwinden beim nächsten Start', () async {
+    final dir = await Directory.systemTemp.createTemp('rz-fotos');
+    final k = await Kitchen.withFiles(await LocalFiles.at(dir));
+    final used = await k.addImage([1]);
+    final unused = await k.addImage([2]);
+    await k.save(null, RecipeDraft(name: 'Mit Foto', image: used));
+    await k.flush();
+    final again = await Kitchen.withFiles(await LocalFiles.at(dir));
+    expect((again.imagePath(used) != null, again.imagePath(unused) != null), (true, false));
+  });
+
+  test('geändertes Foto kommt an, auch wenn es mit 1.0.10 hängen geblieben ist', () async {
+    final dir = await Directory.systemTemp.createTemp('rz-foto');
+    var a = await Kitchen.withFiles(await LocalFiles.at(dir));
+    final b = await device('foto-b');
+    final photo = await File('test/foto.jpg').readAsBytes();
+    a.connect(await login(), key: 'k');
+    b.connect(await login(), key: 'k');
+    await Future.wait([a.sync(), b.sync()]);
+    final r = await a.save(null, RecipeDraft(name: 'Foto ${dir.path.hashCode}'));
+    await a.sync();
+
+    final first = await a.addImage(photo);
+    await a.save(r.id, RecipeDraft.fromRecipe(a.recipe(r.id)!)..image = first);
+    await a.sync();
+    expect((a.syncState, a.lastError), (SyncState.idle, null));
+    await b.sync();
+    expect(b.recipe(r.id)!.image, first);
+
+    // So hat 1.0.10 es hinterlassen: auf dem Gerät neu, angeblich schon abgeglichen
+    final second = await a.addImage(photo);
+    await a.save(r.id, RecipeDraft.fromRecipe(a.recipe(r.id)!)..image = second);
+    a.connect(null);
+    await a.flush();
+    final db = File('${dir.path}/daten.json');
+    final j = jsonDecode(await db.readAsString()) as Json..['format'] = 1;
+    for (final s in j['recipes'] as List) {
+      (s as Json)
+        ..['dirty'] = false
+        ..['image_on_server'] = true;
+    }
+    await db.writeAsString(jsonEncode(j));
+    a = await Kitchen.withFiles(await LocalFiles.at(dir));
+    a.connect(await login(), key: 'k');
+    await a.sync();
+    await a.sync();
+    await b.sync();
+    expect(b.recipe(r.id)!.image, second);
+    await a.flush();
+    expect((jsonDecode(await db.readAsString()) as Json)['format'], 2);
+  }, skip: url == null ? 'CULINARIUM_TEST_URL fehlt' : null);
+
+  test('Weiterarbeiten während des Abgleichs: nichts geht verloren', () async {
+    final a = await device('waehrend');
+    void Function(String path)? during;
+    final proxy = await HttpServer.bind('127.0.0.1', 0);
+    final client = HttpClient();
+    proxy.listen((q) async {
+      final body = await q.fold<List<int>>([], (x, y) => x..addAll(y));
+      final out = await client.openUrl(q.method, Uri.parse('$url${q.uri}'));
+      q.headers.forEach((k, v) {
+        if (k != 'host' && k != 'content-length') out.headers.set(k, v);
+      });
+      out
+        ..contentLength = body.length
+        ..add(body);
+      final p = await out.close();
+      final answer = await p.fold<List<int>>([], (x, y) => x..addAll(y));
+      during?.call(q.uri.path);
+      q.response
+        ..statusCode = p.statusCode
+        ..headers.contentType = p.headers.contentType
+        ..add(answer);
+      await q.response.close();
+    });
+    addTearDown(() => proxy.close(force: true));
+    addTearDown(client.close);
+    final api = Api('http://127.0.0.1:${proxy.port}');
+    await login();
+    await api.signIn('/auth/login', {'username': 'peter', 'password': 'geheim123'});
+
+    final edited = await a.save(null, RecipeDraft(name: 'Alt'));
+    final gone = await a.save(null, RecipeDraft(name: 'Wird gelöscht'));
+    a.mark(edited.id, rating: 3);
+    a.addToPlan(day: '2026-12-21', meal: Meal.dinner, note: 'alt');
+    final entry = a.plan('2026-12-21', '2026-12-21').single.id;
+    final open = {'/sync/recipe', '/sync/mark', '/sync/plan'};
+    during = (path) {
+      if (!open.remove(path.replaceFirst('/api/v1', ''))) return;
+      switch (path) {
+        case '/api/v1/sync/recipe':
+          a.save(edited.id, RecipeDraft(name: 'Neu'));
+          a.delete(gone.id);
+        case '/api/v1/sync/mark':
+          a.mark(edited.id, rating: 5);
+        case '/api/v1/sync/plan':
+          a.updatePlan(entry, note: 'neu');
+      }
+    };
+    a.connect(api, key: 'k');
+    await a.sync();
+    expect(open, isEmpty);
+    await a.sync();
+    final b = await device('waehrend-b');
+    b.connect(await login(), key: 'k');
+    await b.sync();
+    for (final k in [a, b]) {
+      expect((k.recipe(edited.id)!.name, k.recipe(edited.id)!.rating), ('Neu', 5));
+      expect(k.recipe(gone.id), isNull);
+      expect(k.plan('2026-12-21', '2026-12-21').singleWhere((e) => e.id == entry).note, 'neu');
+      expect(k.conflicts, isEmpty);
+    }
+  }, skip: url == null ? 'CULINARIUM_TEST_URL fehlt' : null);
+
+  test('Offener Editor: eine inzwischen abgeholte Fassung wird nicht still überschrieben', () async {
+    final a = await device('editor-a');
+    final b = await device('editor-b');
+    a.connect(await login(), key: 'k');
+    b.connect(await login(), key: 'k');
+    await Future.wait([a.sync(), b.sync()]);
+    // Schlagwörter kommen sortiert zurück: das allein ist keine neue Fassung
+    final base = await a.save(null, RecipeDraft(name: 'Offen', tags: ['z', 'a']));
+    await a.sync();
+    await a.save(base.id, RecipeDraft.fromRecipe(base)..notes = 'eins', base: base);
+    expect(a.conflicts, isEmpty);
+    await a.sync();
+    await b.sync();
+
+    final opened = a.recipe(base.id)!;
+    await b.save(base.id, RecipeDraft.fromRecipe(b.recipe(base.id)!)..notes = 'von B');
+    await b.sync();
+    await a.sync();
+    await a.save(base.id, RecipeDraft.fromRecipe(opened)..notes = 'von A', base: opened);
+    await a.sync();
+    expect((a.conflicts[base.id]!.mine!.notes, a.conflicts[base.id]!.server!.notes), ('von A', 'von B'));
+    await a.resolve(base.id, keepMine: true);
+    await a.sync();
+    await b.sync();
+    expect(b.recipe(base.id)!.notes, 'von A');
+  }, skip: url == null ? 'CULINARIUM_TEST_URL fehlt' : null);
+
+  test('Lehnt der Server ein Rezept ab, steht das da und das Rezept bleibt vorgemerkt', () async {
+    final a = await device('abgelehnt');
+    a.connect(await login(), key: 'k');
+    final r = await a.save(null, RecipeDraft(name: 'Link', sourceUrl: 'ftp://x'));
+    await a.sync();
+    expect((a.syncState, a.lastError), (SyncState.error, 'invalid_url: Link'));
+    await a.save(r.id, RecipeDraft(name: 'Link'));
+    await a.sync();
+    expect((a.syncState, a.lastError), (SyncState.idle, null));
   }, skip: url == null ? 'CULINARIUM_TEST_URL fehlt' : null);
 }

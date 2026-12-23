@@ -29,7 +29,7 @@ class MealPlanPage extends StatefulWidget {
 class _MealPlanPageState extends State<MealPlanPage> {
   DateTime _week = weekStart(DateTime.now());
 
-  void _shift(int weeks) => setState(() => _week = _week.add(Duration(days: 7 * weeks)));
+  void _shift(int weeks) => setState(() => _week = addDays(_week, 7 * weeks));
 
   Future<void> _add(DateTime day) => showAddToDaySheet(context, day);
 
@@ -94,7 +94,7 @@ class _MealPlanPageState extends State<MealPlanPage> {
   Future<void> _autofill() async {
     final l = L.of(context);
     final kitchen = context.kitchen;
-    final entries = kitchen.plan(dayKey(_week), dayKey(_week.add(const Duration(days: 6))));
+    final entries = kitchen.plan(dayKey(_week), dayKey(addDays(_week, 6)));
     final taken = {
       for (final e in entries)
         if (e.meal == Meal.dinner) e.day,
@@ -102,14 +102,14 @@ class _MealPlanPageState extends State<MealPlanPage> {
     final used = {for (final e in entries) ?e.recipeId};
     final free = [
       for (var i = 0; i < 7; i++)
-        if (!taken.contains(dayKey(_week.add(Duration(days: i))))) _week.add(Duration(days: i)),
+        if (!taken.contains(dayKey(addDays(_week, i)))) addDays(_week, i),
     ];
     if (free.isEmpty) {
       showMessage(context, l.weekFull);
       return;
     }
     final rnd = Random();
-    List<RecipeSummary> pool(bool Function(RecipeSummary) f) =>
+    List<Recipe> pool(bool Function(Recipe) f) =>
         (kitchen.recipes.where((r) => f(r) && !used.contains(r.id)).toList()..shuffle(rnd));
     final candidates = [
       ...pool((r) => r.wantToCook),
@@ -144,7 +144,7 @@ class _MealPlanPageState extends State<MealPlanPage> {
     final t = Theme.of(context).textTheme;
     final locale = Localizations.localeOf(context).toLanguageTag();
     final today = dayKey(DateTime.now());
-    final end = _week.add(const Duration(days: 6));
+    final end = addDays(_week, 6);
     final all = context.kitchen.plan(dayKey(_week), dayKey(end));
 
     final Widget body;
@@ -156,7 +156,7 @@ class _MealPlanPageState extends State<MealPlanPage> {
           children: [
             for (var i = 0; i < 7; i++)
               ...() {
-                final day = _week.add(Duration(days: i));
+                final day = addDays(_week, i);
                 final key = dayKey(day);
                 final entries = all.where((e) => e.day == key).toList();
                 final isToday = key == today;
@@ -473,16 +473,16 @@ Future<void> addToPlanDialog(BuildContext context, Recipe r, {double? servings})
                   for (var i = 0; i < 14; i++)
                     ListTile(
                       dense: true,
-                      title: Text(DateFormat('EEEE, d. MMMM', locale).format(today.add(Duration(days: i)))),
+                      title: Text(DateFormat('EEEE, d. MMMM', locale).format(addDays(today, i))),
                       trailing: i == 0 ? Text(l.today, style: Theme.of(ctx).textTheme.labelSmall) : null,
-                      onTap: () => Navigator.pop(ctx, today.add(Duration(days: i))),
+                      onTap: () => Navigator.pop(ctx, addDays(today, i)),
                     ),
                   ListTile(
                     dense: true,
                     leading: const Icon(Icons.calendar_month_outlined),
                     title: Text(l.otherDate),
                     onTap: () async {
-                      final picked = await pickPlanDay(ctx, today.add(const Duration(days: 14)));
+                      final picked = await pickPlanDay(ctx, addDays(today, 14));
                       if (picked != null && ctx.mounted) Navigator.pop(ctx, picked);
                     },
                   ),

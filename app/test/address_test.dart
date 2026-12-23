@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:codex_culinarium/core/address.dart';
 import 'package:codex_culinarium/core/api.dart';
 import 'package:codex_culinarium/data/kitchen.dart';
+import 'package:codex_culinarium/data/shopping.dart';
 import 'package:codex_culinarium/data/storage_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -170,6 +171,17 @@ void main() {
     url = await server(200, '{"name":"GoodsList"}');
     expect(await k.flushShopping(), 1);
     expect(seen.last, 'POST /items geheim');
+
+    // Zweimal zugleich nachsenden (Abgleich und Einstellungsseite): alles kommt genau einmal an
+    url = await server(503, '');
+    for (final food in ['Mehl', 'Salz', 'Eier']) {
+      await k.sendToShopping([(food, '')]);
+    }
+    url = await server(200, '{"name":"GoodsList"}');
+    seen.clear();
+    expect(await Future.wait([k.flushShopping(), k.flushShopping()]), [3, 3]);
+    expect(seen.where((r) => r.startsWith('POST')), hasLength(3));
+    expect(k.pendingShopping, 0);
 
     // Server vor 1.5.6
     url = await server(200, '{"version":"1.5.5","words_hash":"ab"}');

@@ -41,7 +41,7 @@ class _RecipesPageState extends State<RecipesPage> {
   /// Treffer der Suche (auch Zutaten); null = keine Suche aktiv
   Set<String>? get _hits => _search.text.trim().isEmpty ? null : context.kitchen.search(_search.text);
 
-  List<RecipeSummary> _visible(List<RecipeSummary> all) {
+  List<Recipe> _visible(List<Recipe> all) {
     final hits = _hits;
     return [
       for (final r in all)
@@ -56,11 +56,7 @@ class _RecipesPageState extends State<RecipesPage> {
     ];
   }
 
-  Future<void> _open(RecipeSummary r) => Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (_) => RecipePage(id: r.id, preview: r),
-    ),
-  );
+  Future<void> _open(Recipe r) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => RecipePage(id: r.id)));
 
   Future<void> _add() async {
     final l = L.of(context);
@@ -307,7 +303,7 @@ class _TagPicker extends StatelessWidget {
   }
 }
 
-String metaLine(BuildContext context, RecipeSummary r) {
+String metaLine(BuildContext context, Recipe r) {
   final l = L.of(context);
   final parts = <String>[
     if (r.totalMinutes != null) formatMinutes(r.totalMinutes!, min: l.minutesShort, hour: l.hoursShort),
@@ -320,8 +316,8 @@ String metaLine(BuildContext context, RecipeSummary r) {
 class _GroupedList extends StatelessWidget {
   const _GroupedList({required this.items, required this.onOpen, required this.grouped});
 
-  final List<RecipeSummary> items;
-  final ValueChanged<RecipeSummary> onOpen;
+  final List<Recipe> items;
+  final ValueChanged<Recipe> onOpen;
   final bool grouped;
 
   @override
@@ -330,7 +326,7 @@ class _GroupedList extends StatelessWidget {
     final children = <Widget>[];
     if (grouped) {
       final order = context.kitchen.categories;
-      final byCat = <String?, List<RecipeSummary>>{};
+      final byCat = <String?, List<Recipe>>{};
       for (final r in items) {
         byCat.putIfAbsent(order.contains(r.category) ? r.category : null, () => []).add(r);
       }
@@ -353,7 +349,7 @@ class _GroupedList extends StatelessWidget {
 class _Row extends StatelessWidget {
   const _Row({required this.r, required this.onTap});
 
-  final RecipeSummary r;
+  final Recipe r;
   final VoidCallback onTap;
 
   @override
@@ -399,8 +395,8 @@ class _Row extends StatelessWidget {
 class _Grid extends StatelessWidget {
   const _Grid({required this.items, required this.onOpen});
 
-  final List<RecipeSummary> items;
-  final ValueChanged<RecipeSummary> onOpen;
+  final List<Recipe> items;
+  final ValueChanged<Recipe> onOpen;
 
   @override
   Widget build(BuildContext context) => Constrained(

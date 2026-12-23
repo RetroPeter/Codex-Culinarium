@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../data/kitchen.dart';
+import '../data/shopping.dart';
 import 'address.dart';
 import 'models.dart';
 import 'repository.dart';

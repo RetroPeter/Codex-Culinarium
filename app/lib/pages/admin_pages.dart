@@ -9,6 +9,7 @@ import '../core/api.dart';
 import '../core/download.dart';
 import '../core/models.dart';
 import '../core/scope.dart';
+import '../data/shopping.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/theme.dart';
 import '../widgets/common.dart';

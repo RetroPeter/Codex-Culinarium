@@ -321,9 +321,6 @@ class Recipe {
   );
 }
 
-/// Für Listen genügt dasselbe Objekt
-typedef RecipeSummary = Recipe;
-
 /// Was der Editor bearbeitet (auch Entwurf aus dem Import)
 class RecipeDraft {
   RecipeDraft({

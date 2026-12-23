@@ -1,19 +1,17 @@
-//! Rezepte: Liste mit Suche, Einzelansicht, Anlegen/Ändern/Löschen und Persönliches
-//! (Favorit, „Will ich kochen“, Bewertung, gekocht).
+//! Rezepte: prüfen, laden, schreiben, löschen. Die Apps ändern sie nur über den Abgleich (`sync`).
 
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiResult};
 use crate::now;
 use crate::parse::{self, Ingredient};
-use crate::routes::admin::audit;
 use crate::state::AppState;
+use crate::sync::Pushed;
 use axum::Json;
-use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::extract::State;
 use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, sqlx::FromRow)]
 pub struct StepInput {
     pub text: String,
     #[serde(default)]
@@ -255,233 +253,81 @@ impl RecipeInput {
     }
 }
 
+/// Höchstzahl weiterer Fotos je Rezept
+pub const MAX_PHOTOS: usize = 12;
+
 #[derive(Serialize, sqlx::FromRow)]
-pub struct Summary {
-    id: i64,
+pub struct Detail {
     uid: String,
     version: i64,
     name: String,
-    category_id: Option<i64>,
-    image: Option<String>,
+    description: String,
+    category: Option<String>,
     servings: f64,
     servings_unit: String,
     prep_minutes: Option<i64>,
     cook_minutes: Option<i64>,
+    /// Immer im JSON (auch `null`), damit Apps einen älteren Server erkennen
+    #[sqlx(json(nullable))]
+    nutrition: Option<Nutrition>,
+    source_url: Option<String>,
+    source_name: Option<String>,
+    image: Option<String>,
+    #[sqlx(json)]
+    photos: Vec<String>,
+    notes: String,
+    created_by: Option<String>,
+    created_at: i64,
+    updated_at: i64,
+    // Persönliches des angemeldeten Benutzers
     favorite: bool,
     want_to_cook: bool,
     rating: Option<i64>,
     cooked_count: i64,
     last_cooked: Option<i64>,
-    created_at: i64,
-    updated_at: i64,
     #[sqlx(skip)]
     tags: Vec<String>,
-}
-
-/// Höchstzahl weiterer Fotos je Rezept
-pub const MAX_PHOTOS: usize = 12;
-
-#[derive(Serialize)]
-pub struct Detail {
-    #[serde(flatten)]
-    summary: Summary,
-    photos: Vec<String>,
-    /// Immer im JSON (auch `null`), damit Apps einen älteren Server erkennen
-    nutrition: Option<Nutrition>,
-    category: Option<String>,
-    description: String,
-    source_url: Option<String>,
-    source_name: Option<String>,
-    notes: String,
-    created_by: Option<String>,
+    #[sqlx(skip)]
     ingredients: Vec<Ingredient>,
+    #[sqlx(skip)]
     steps: Vec<StepInput>,
 }
 
-#[derive(Deserialize)]
-pub struct ListQuery {
-    q: Option<String>,
-    category: Option<i64>,
-    tag: Option<String>,
-    /// favorites | want
-    filter: Option<String>,
-}
-
-const SUMMARY_SELECT: &str =
-    "SELECT r.id, r.uid, r.version, r.name, r.category_id, r.image, r.servings, r.servings_unit,
-    r.prep_minutes, r.cook_minutes,
-    COALESCE(u.favorite, 0) AS favorite, COALESCE(u.want_to_cook, 0) AS want_to_cook, u.rating,
-    COALESCE(u.cooked_count, 0) AS cooked_count, u.last_cooked, r.created_at, r.updated_at
-    FROM recipes r LEFT JOIN user_recipes u ON u.recipe_id = r.id AND u.user_id = ?";
-
-/// Suchbegriff für FTS5 (Trigramme): jedes Wort muss irgendwo vorkommen, auch mitten im Wort.
-/// Wörter unter drei Zeichen kann ein Trigramm-Index nicht finden; sie fallen weg.
-fn fts_query(q: &str) -> Option<String> {
-    let terms: Vec<String> = q
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| w.chars().count() >= 3)
-        .take(10)
-        .map(|w| format!("\"{w}\""))
-        .collect();
-    (!terms.is_empty()).then(|| terms.join(" AND "))
-}
-
-async fn tags_of(db: &SqlitePool, id: i64) -> sqlx::Result<Vec<String>> {
-    sqlx::query_scalar(
-        "SELECT t.name FROM recipe_tags rt JOIN tags t ON t.id = rt.tag_id WHERE rt.recipe_id = ? ORDER BY t.name COLLATE NOCASE",
-    )
-    .bind(id)
-    .fetch_all(db)
-    .await
-}
-
-pub async fn list(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Query(q): Query<ListQuery>,
-) -> ApiResult<Json<Vec<Summary>>> {
-    let mut sql = format!("{SUMMARY_SELECT} WHERE 1 = 1");
-    let typed = q.q.as_deref().map(str::trim).filter(|t| !t.is_empty());
-    let search = typed.and_then(fts_query);
-    // Nur kurze Wörter („Ei“): einfache Suche im Namen
-    let short = typed.filter(|_| search.is_none()).map(|t| {
-        format!(
-            "%{}%",
-            t.replace('\\', "\\\\")
-                .replace('%', "\\%")
-                .replace('_', "\\_")
-        )
-    });
-    if search.is_some() {
-        sql.push_str(" AND r.id IN (SELECT rowid FROM recipe_search WHERE recipe_search MATCH ?)");
-    }
-    if short.is_some() {
-        sql.push_str(" AND r.name LIKE ? ESCAPE '\\'");
-    }
-    if q.category.is_some() {
-        sql.push_str(" AND r.category_id = ?");
-    }
-    if q.tag.is_some() {
-        sql.push_str(" AND r.id IN (SELECT rt.recipe_id FROM recipe_tags rt JOIN tags t ON t.id = rt.tag_id WHERE t.name = ?)");
-    }
-    match q.filter.as_deref() {
-        Some("favorites") => sql.push_str(" AND u.favorite = 1"),
-        Some("want") => sql.push_str(" AND u.want_to_cook = 1"),
-        _ => {}
-    }
-    sql.push_str(" ORDER BY r.name COLLATE NOCASE");
-    // Nur feste Bausteine von oben; alle Eingaben gehen als Parameter hinein
-    let mut query = sqlx::query_as::<_, Summary>(sqlx::AssertSqlSafe(sql)).bind(user.id);
-    if let Some(s) = &search {
-        query = query.bind(s);
-    }
-    if let Some(s) = &short {
-        query = query.bind(s);
-    }
-    if let Some(c) = q.category {
-        query = query.bind(c);
-    }
-    if let Some(t) = &q.tag {
-        query = query.bind(t.trim());
-    }
-    let mut items = query.fetch_all(&state.db).await?;
-    // Schlagwörter aller Rezepte in einem Rutsch
-    let rows: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT rt.recipe_id, t.name FROM recipe_tags rt JOIN tags t ON t.id = rt.tag_id ORDER BY t.name COLLATE NOCASE",
-    )
-    .fetch_all(&state.db)
-    .await?;
-    let mut by_recipe: std::collections::HashMap<i64, Vec<String>> =
-        std::collections::HashMap::new();
-    for (id, name) in rows {
-        by_recipe.entry(id).or_default().push(name);
-    }
-    for item in &mut items {
-        item.tags = by_recipe.remove(&item.id).unwrap_or_default();
-    }
-    Ok(Json(items))
-}
-
-/// Kategorie, Beschreibung, Quelle, Notizen, angelegt von, weitere Fotos (JSON), Nährwerte (JSON)
-type DetailRow = (
-    Option<String>,
-    String,
-    Option<String>,
-    Option<String>,
-    String,
-    Option<String>,
-    String,
-    Option<String>,
-);
-
 pub async fn load(db: &SqlitePool, user: i64, id: i64) -> ApiResult<Detail> {
-    let mut summary: Summary = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SUMMARY_SELECT} WHERE r.id = ?"
-    )))
+    let mut detail: Detail = sqlx::query_as(
+        "SELECT r.uid, r.version, r.name, r.description, c.name AS category, r.servings, r.servings_unit,
+           r.prep_minutes, r.cook_minutes, r.nutrition, r.source_url, r.source_name, r.image, r.photos, r.notes,
+           us.display_name AS created_by, r.created_at, r.updated_at,
+           COALESCE(u.favorite, 0) AS favorite, COALESCE(u.want_to_cook, 0) AS want_to_cook, u.rating,
+           COALESCE(u.cooked_count, 0) AS cooked_count, u.last_cooked
+         FROM recipes r LEFT JOIN user_recipes u ON u.recipe_id = r.id AND u.user_id = ?
+           LEFT JOIN categories c ON c.id = r.category_id LEFT JOIN users us ON us.id = r.created_by
+         WHERE r.id = ?",
+    )
     .bind(user)
     .bind(id)
     .fetch_optional(db)
     .await?
     .ok_or(ApiError::not_found("recipe_not_found"))?;
-    summary.tags = tags_of(db, id).await?;
-    let (category, description, source_url, source_name, notes, created_by, photos, nutrition): DetailRow =
-        sqlx::query_as(
-        "SELECT c.name, r.description, r.source_url, r.source_name, r.notes, us.display_name, r.photos, r.nutrition
-         FROM recipes r LEFT JOIN categories c ON c.id = r.category_id LEFT JOIN users us ON us.id = r.created_by
-         WHERE r.id = ?",
+    detail.tags = sqlx::query_scalar(
+        "SELECT t.name FROM recipe_tags rt JOIN tags t ON t.id = rt.tag_id WHERE rt.recipe_id = ? ORDER BY t.name COLLATE NOCASE",
     )
     .bind(id)
-    .fetch_one(db)
+    .fetch_all(db)
     .await?;
-    let ingredients = sqlx::query_as::<_, (String, Option<f64>, Option<f64>, String, String, String)>(
+    detail.ingredients = sqlx::query_as(
         "SELECT section, amount, amount_max, unit, food, note FROM ingredients WHERE recipe_id = ? ORDER BY position",
     )
     .bind(id)
     .fetch_all(db)
-    .await?
-    .into_iter()
-    .map(|(section, amount, amount_max, unit, food, note)| Ingredient {
-        section,
-        amount,
-        amount_max,
-        unit,
-        food,
-        note,
-    })
-    .collect();
-    let steps = sqlx::query_as::<_, (String, Option<i64>)>(
+    .await?;
+    detail.steps = sqlx::query_as(
         "SELECT text, timer_seconds FROM steps WHERE recipe_id = ? ORDER BY position",
     )
     .bind(id)
     .fetch_all(db)
-    .await?
-    .into_iter()
-    .map(|(text, timer_seconds)| StepInput {
-        text,
-        timer_seconds,
-    })
-    .collect();
-    Ok(Detail {
-        summary,
-        photos: serde_json::from_str(&photos).unwrap_or_default(),
-        nutrition: nutrition.and_then(|n| serde_json::from_str(&n).ok()),
-        category,
-        description,
-        source_url,
-        source_name,
-        notes,
-        created_by,
-        ingredients,
-        steps,
-    })
-}
-
-pub async fn get_one(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<i64>,
-) -> ApiResult<Json<Detail>> {
-    Ok(Json(load(&state.db, user.id, id).await?))
+    .await?;
+    Ok(detail)
 }
 
 async fn category_id(tx: &mut SqliteConnection, name: Option<&str>) -> sqlx::Result<Option<i64>> {
@@ -502,7 +348,7 @@ async fn category_id(tx: &mut SqliteConnection, name: Option<&str>) -> sqlx::Res
     .map(Some)
 }
 
-/// Schreibt Zutaten, Schritte, Schlagwörter und den Suchindex neu.
+/// Schreibt Zutaten, Schritte und Schlagwörter neu.
 async fn write_parts(tx: &mut SqliteConnection, id: i64, r: &RecipeInput) -> sqlx::Result<()> {
     for clear in [
         "DELETE FROM ingredients WHERE recipe_id = ?",
@@ -552,25 +398,6 @@ async fn write_parts(tx: &mut SqliteConnection, id: i64, r: &RecipeInput) -> sql
     sqlx::query("DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM recipe_tags)")
         .execute(&mut *tx)
         .await?;
-    index(tx, id).await
-}
-
-/// Suchindex eines Rezepts aus der Datenbank neu aufbauen.
-pub async fn index(tx: &mut SqliteConnection, id: i64) -> sqlx::Result<()> {
-    sqlx::query("DELETE FROM recipe_search WHERE rowid = ?")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query(
-        "INSERT INTO recipe_search (rowid, name, description, ingredients, tags)
-         SELECT r.id, r.name, r.description,
-           COALESCE((SELECT group_concat(food, ' ') FROM ingredients WHERE recipe_id = r.id), ''),
-           COALESCE((SELECT group_concat(t.name, ' ') FROM recipe_tags rt JOIN tags t ON t.id = rt.tag_id WHERE rt.recipe_id = r.id), '')
-         FROM recipes r WHERE r.id = ?",
-    )
-    .bind(id)
-    .execute(&mut *tx)
-    .await?;
     Ok(())
 }
 
@@ -584,17 +411,16 @@ fn nutrition_json(r: &RecipeInput) -> Option<String> {
         .and_then(|n| serde_json::to_string(&n).ok())
 }
 
-/// Legt ein Rezept mit der Kennung `uid` an (auch vom Abgleich und vom Datei-Import genutzt).
+/// Legt ein Rezept mit der Kennung `uid` an.
 pub async fn insert(
-    db: &SqlitePool,
-    user: Option<i64>,
+    tx: &mut SqliteConnection,
+    user: i64,
     r: &RecipeInput,
     uid: &str,
-) -> ApiResult<i64> {
-    let mut tx = db.begin().await?;
-    let cat = category_id(&mut tx, r.category.as_deref()).await?;
+) -> ApiResult<Pushed> {
+    let cat = category_id(tx, r.category.as_deref()).await?;
     let t = now();
-    let seq = crate::sync::next_seq(&mut tx).await?;
+    let seq = crate::sync::next_seq(tx).await?;
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO recipes (uid, version, seq, name, description, category_id, servings, servings_unit, prep_minutes, cook_minutes,
            source_url, source_name, image, photos, nutrition, notes, created_by, created_at, updated_at)
@@ -620,50 +446,20 @@ pub async fn insert(
     .bind(t)
     .fetch_one(&mut *tx)
     .await?;
-    write_parts(&mut tx, id, r).await?;
-    tx.commit().await?;
-    Ok(id)
-}
-
-pub async fn create(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Json(input): Json<RecipeInput>,
-) -> ApiResult<(StatusCode, Json<Detail>)> {
-    user.editor()?;
-    let r = input.validate(&state.cfg.images_dir())?;
-    let id = insert(&state.db, Some(user.id), &r, &crate::sync::new_uid()).await?;
-    audit(&state.db, user.id, "recipe_created", &r.name).await;
-    Ok((
-        StatusCode::CREATED,
-        Json(load(&state.db, user.id, id).await?),
-    ))
-}
-
-pub async fn update(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<i64>,
-    Json(input): Json<RecipeInput>,
-) -> ApiResult<Json<Detail>> {
-    user.editor()?;
-    let r = input.validate(&state.cfg.images_dir())?;
-    replace(&state.db, id, &r).await?;
-    audit(&state.db, user.id, "recipe_changed", &r.name).await;
-    Ok(Json(load(&state.db, user.id, id).await?))
+    write_parts(tx, id, r).await?;
+    Ok(Pushed { version: 1, seq })
 }
 
 /// Inhalt eines Rezepts ersetzen; neue Version und Änderungsnummer.
-pub async fn replace(db: &SqlitePool, id: i64, r: &RecipeInput) -> ApiResult<()> {
-    let mut tx = db.begin().await?;
-    let cat = category_id(&mut tx, r.category.as_deref()).await?;
-    let seq = crate::sync::next_seq(&mut tx).await?;
-    let updated = sqlx::query(
+pub async fn replace(tx: &mut SqliteConnection, id: i64, r: &RecipeInput) -> ApiResult<Pushed> {
+    let cat = category_id(tx, r.category.as_deref()).await?;
+    let seq = crate::sync::next_seq(tx).await?;
+    let version = sqlx::query_scalar(
         "UPDATE recipes SET name = ?, description = ?, category_id = ?, servings = ?, servings_unit = ?,
            prep_minutes = ?, cook_minutes = ?, source_url = ?, source_name = ?, image = ?, photos = ?,
            nutrition = CASE WHEN ? THEN ? ELSE nutrition END, notes = ?, updated_at = ?,
            version = version + 1, seq = ?
-         WHERE id = ?",
+         WHERE id = ? RETURNING version",
     )
     .bind(&r.name)
     .bind(&r.description)
@@ -682,31 +478,14 @@ pub async fn replace(db: &SqlitePool, id: i64, r: &RecipeInput) -> ApiResult<()>
     .bind(now())
     .bind(seq)
     .bind(id)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    if updated == 0 {
-        return Err(ApiError::not_found("recipe_not_found"));
-    }
-    write_parts(&mut tx, id, r).await?;
-    tx.commit().await?;
-    Ok(())
-}
-
-pub async fn delete(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<i64>,
-) -> ApiResult<StatusCode> {
-    user.editor()?;
-    let name = remove(&state.db, id).await?;
-    audit(&state.db, user.id, "recipe_deleted", name).await;
-    Ok(StatusCode::NO_CONTENT)
+    .fetch_one(&mut *tx)
+    .await?;
+    write_parts(tx, id, r).await?;
+    Ok(Pushed { version, seq })
 }
 
 /// Rezept löschen und für die Geräte eine Löschmarke setzen (auch für seine Plan-Einträge).
-pub async fn remove(db: &SqlitePool, id: i64) -> ApiResult<String> {
-    let mut tx = db.begin().await?;
+pub async fn remove(tx: &mut SqliteConnection, id: i64) -> sqlx::Result<String> {
     let plan: Vec<String> = sqlx::query_scalar("SELECT uid FROM meal_plan WHERE recipe_id = ?")
         .bind(id)
         .fetch_all(&mut *tx)
@@ -714,122 +493,16 @@ pub async fn remove(db: &SqlitePool, id: i64) -> ApiResult<String> {
     let (name, uid): (String, String) =
         sqlx::query_as("DELETE FROM recipes WHERE id = ? RETURNING name, uid")
             .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(ApiError::not_found("recipe_not_found"))?;
-    sqlx::query("DELETE FROM recipe_search WHERE rowid = ?")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+            .fetch_one(&mut *tx)
+            .await?;
     sqlx::query("DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM recipe_tags)")
         .execute(&mut *tx)
         .await?;
-    crate::sync::tombstone(&mut tx, "recipe", &uid).await?;
+    crate::sync::tombstone(tx, "recipe", &uid).await?;
     for p in plan {
-        crate::sync::tombstone(&mut tx, "plan", &p).await?;
+        crate::sync::tombstone(tx, "plan", &p).await?;
     }
-    tx.commit().await?;
     Ok(name)
-}
-
-#[derive(Deserialize)]
-pub struct Mine {
-    favorite: Option<bool>,
-    want_to_cook: Option<bool>,
-    /// 0 löscht die Bewertung
-    rating: Option<i64>,
-}
-
-/// Favorit, „Will ich kochen“ und Bewertung des angemeldeten Benutzers
-pub async fn put_mine(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<i64>,
-    Json(m): Json<Mine>,
-) -> ApiResult<Json<Detail>> {
-    if m.rating.is_some_and(|r| !(0..=5).contains(&r)) {
-        return Err(ApiError::bad_request("invalid_rating"));
-    }
-    exists(&state.db, id).await?;
-    sqlx::query(
-        "INSERT INTO user_recipes (user_id, recipe_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
-    )
-    .bind(user.id)
-    .bind(id)
-    .execute(&state.db)
-    .await?;
-    let mut tx = state.db.begin().await?;
-    let seq = crate::sync::next_seq(&mut tx).await?;
-    sqlx::query(
-        "UPDATE user_recipes SET
-           favorite = COALESCE(?, favorite),
-           want_to_cook = COALESCE(?, want_to_cook),
-           rating = CASE WHEN ? THEN NULLIF(?, 0) ELSE rating END,
-           updated_at = ?, seq = ?
-         WHERE user_id = ? AND recipe_id = ?",
-    )
-    .bind(m.favorite)
-    .bind(m.want_to_cook)
-    .bind(m.rating.is_some())
-    .bind(m.rating)
-    .bind(now())
-    .bind(seq)
-    .bind(user.id)
-    .bind(id)
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(Json(load(&state.db, user.id, id).await?))
-}
-
-async fn exists(db: &SqlitePool, id: i64) -> ApiResult<()> {
-    sqlx::query_scalar::<_, i64>("SELECT id FROM recipes WHERE id = ?")
-        .bind(id)
-        .fetch_optional(db)
-        .await?
-        .map(|_| ())
-        .ok_or(ApiError::not_found("recipe_not_found"))
-}
-
-/// „Gekocht“: zählt mit und nimmt das Rezept von „Will ich kochen“.
-pub async fn cooked(
-    State(state): State<AppState>,
-    user: CurrentUser,
-    Path(id): Path<i64>,
-) -> ApiResult<Json<Detail>> {
-    exists(&state.db, id).await?;
-    let mut tx = state.db.begin().await?;
-    let seq = crate::sync::next_seq(&mut tx).await?;
-    sqlx::query(
-        "INSERT INTO user_recipes (user_id, recipe_id, cooked_count, last_cooked, updated_at, seq) VALUES (?, ?, 1, ?, ?, ?)
-         ON CONFLICT(user_id, recipe_id) DO UPDATE SET cooked_count = cooked_count + 1, last_cooked = excluded.last_cooked,
-           want_to_cook = 0, updated_at = excluded.updated_at, seq = excluded.seq",
-    )
-    .bind(user.id)
-    .bind(id)
-    .bind(now())
-    .bind(now())
-    .bind(seq)
-    .execute(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(Json(load(&state.db, user.id, id).await?))
-}
-
-#[derive(Deserialize)]
-pub struct Lines {
-    text: String,
-}
-
-/// Zutaten als Text („250 g Mehl“ je Zeile) in Felder zerlegen; für den Editor.
-pub async fn parse_ingredients(
-    _: CurrentUser,
-    Json(l): Json<Lines>,
-) -> ApiResult<Json<Vec<Ingredient>>> {
-    if l.text.len() > 50_000 {
-        return Err(ApiError::bad_request("too_large"));
-    }
-    Ok(Json(parse::ingredient_lines(&l.text)))
 }
 
 #[derive(Deserialize)]
@@ -868,16 +541,6 @@ pub async fn upload_image(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn search_terms() {
-        assert_eq!(
-            fts_query("Kürbis Sup").as_deref(),
-            Some("\"Kürbis\" AND \"Sup\"")
-        );
-        assert_eq!(fts_query("\"; DROP"), Some("\"DROP\"".to_owned()));
-        assert_eq!(fts_query("  a b"), None);
-    }
 
     #[test]
     fn validation() {

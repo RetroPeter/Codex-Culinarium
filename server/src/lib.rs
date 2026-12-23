@@ -17,7 +17,7 @@ use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderValue, header};
 use axum::routing::{get, post, put};
-use routes::{admin, catalog, mealplan, shopping, system, transfer, users};
+use routes::{admin, catalog, shopping, system, transfer, users};
 use tower_http::set_header::SetResponseHeaderLayer;
 
 pub fn now() -> i64 {
@@ -44,15 +44,6 @@ pub fn app(state: state::AppState) -> Router {
             "/users/{id}",
             axum::routing::patch(users::update).delete(users::delete),
         )
-        .route("/recipes", get(recipes::list).post(recipes::create))
-        .route(
-            "/recipes/{id}",
-            get(recipes::get_one)
-                .put(recipes::update)
-                .delete(recipes::delete),
-        )
-        .route("/recipes/{id}/mine", put(recipes::put_mine))
-        .route("/recipes/{id}/cooked", post(recipes::cooked))
         .route(
             "/images",
             post(recipes::upload_image).layer(DefaultBodyLimit::max(images::MAX_UPLOAD)),
@@ -71,27 +62,9 @@ pub fn app(state: state::AppState) -> Router {
             post(transfer::import).layer(DefaultBodyLimit::max(transfer::MAX_IMPORT)),
         )
         .route("/export", get(transfer::export))
-        .route("/parse/ingredients", post(recipes::parse_ingredients))
         .route(
             "/categories",
-            get(catalog::categories)
-                .post(catalog::create_category)
-                .put(catalog::order_categories),
-        )
-        .route(
-            "/categories/{id}",
-            axum::routing::patch(catalog::rename_category).delete(catalog::delete_category),
-        )
-        .route("/tags", get(catalog::tags))
-        .route(
-            "/tags/{id}",
-            axum::routing::patch(catalog::rename_tag).delete(catalog::delete_tag),
-        )
-        .route("/mealplan", get(mealplan::list).post(mealplan::create))
-        .route("/mealplan/ingredients", get(mealplan::ingredients))
-        .route(
-            "/mealplan/{id}",
-            axum::routing::patch(mealplan::update).delete(mealplan::delete),
+            get(catalog::categories).put(catalog::order_categories),
         )
         .route("/shopping", get(shopping::status).post(shopping::send))
         .route("/audit-log", get(admin::audit_log))

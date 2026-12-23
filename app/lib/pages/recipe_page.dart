@@ -18,12 +18,9 @@ import 'shopping_sheet.dart';
 /// Rezept: großes Foto, Zutaten mit umrechenbaren Portionen, Zubereitung,
 /// unten „Einkaufen“ und „Kochen“. Auf breiten Bildschirmen Zutaten und Schritte nebeneinander.
 class RecipePage extends StatefulWidget {
-  const RecipePage({super.key, required this.id, this.preview});
+  const RecipePage({super.key, required this.id});
 
   final String id;
-
-  /// Eintrag aus der Liste (unbenutzt; das Rezept liegt auf dem Gerät)
-  final RecipeSummary? preview;
 
   @override
   State<RecipePage> createState() => _RecipePageState();

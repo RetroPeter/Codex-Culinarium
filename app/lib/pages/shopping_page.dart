@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../core/format.dart';
-import '../core/models.dart';
 import '../core/scope.dart';
 import '../data/kitchen.dart';
+import '../data/shopping.dart';
 import '../l10n/app_localizations.dart';
 import '../widgets/common.dart';
 import 'shopping_sheet.dart';
@@ -73,7 +73,7 @@ class _ShoppingPageState extends State<ShoppingPage> {
           for (final r in context.kitchen.recipes)
             if (r.wantToCook) r,
         ];
-        items = _sum(recipes, l.decimal);
+        items = _rows(sumIngredients([for (final r in recipes) (r, 1)]), l.decimal);
         subtitle = l.recipesCount(recipes.length);
         _scope = 'want';
         // Haken von Zutaten, deren Rezept nicht mehr vorgemerkt ist, fallen weg
@@ -81,13 +81,9 @@ class _ShoppingPageState extends State<ShoppingPage> {
         final kept = context.settings.bought(_scope).where(keys.contains).toSet();
         await context.settings.setBought(_scope, kept);
       } else {
-        final start = weekStart(DateTime.now()).add(Duration(days: _source == _Source.nextWeek ? 7 : 0));
-        final end = start.add(const Duration(days: 6));
-        final needed = context.kitchen.planIngredients(dayKey(start), dayKey(end));
-        items = [
-          for (final (food, unit, amount, recipes) in needed)
-            ShopItem(food, shopAmount(amount, unit, l.decimal), unit: unit, detail: recipes.join(', ')),
-        ];
+        final start = addDays(weekStart(DateTime.now()), _source == _Source.nextWeek ? 7 : 0);
+        final end = addDays(start, 6);
+        items = _rows(context.kitchen.planIngredients(dayKey(start), dayKey(end)), l.decimal);
         subtitle = l.weekRange(isoWeek(start), _short(start, l), _short(end, l));
         _scope = 'w:${dayKey(start)}';
       }
@@ -116,34 +112,10 @@ class _ShoppingPageState extends State<ShoppingPage> {
 
   String _short(DateTime d, L l) => '${d.day}.${d.month}.';
 
-  /// Gleiche Zutat mit gleicher Einheit zusammenzählen
-  List<ShopItem> _sum(List<Recipe> recipes, String decimal) {
-    final rows = <(String, String), (double?, Set<String>, bool)>{};
-    for (final r in recipes) {
-      for (final i in r.ingredients) {
-        final key = (i.food.toLowerCase(), i.unit);
-        final old = rows[key];
-        final amount = switch ((old, i.amount)) {
-          (null, final a) => a,
-          ((final o, _, final unknown), final a) => unknown || o == null || a == null ? null : o + a,
-        };
-        rows[key] = (amount, {...?old?.$2, r.name}, (old?.$3 ?? false) || i.amount == null);
-      }
-    }
-    final names = {
-      for (final r in recipes)
-        for (final i in r.ingredients) (i.food.toLowerCase(), i.unit): i.food,
-    };
-    return [
-      for (final e in rows.entries)
-        ShopItem(
-          names[e.key]!,
-          unit: e.key.$2,
-          e.value.$1 == null ? e.key.$2 : '${formatAmount(e.value.$1!, e.key.$2, decimal: decimal)} ${e.key.$2}'.trim(),
-          detail: e.value.$2.join(', '),
-        ),
-    ];
-  }
+  List<ShopItem> _rows(List<(String, String, double?, List<String>)> needed, String decimal) => [
+    for (final (food, unit, amount, recipes) in needed)
+      ShopItem(food, shopAmount(amount, unit, decimal), unit: unit, detail: recipes.join(', ')),
+  ];
 
   @override
   Widget build(BuildContext context) {

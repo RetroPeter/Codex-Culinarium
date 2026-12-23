@@ -102,6 +102,19 @@ async fn user(ctx: &Ctx, admin: &str, name: &str, can_edit: bool) -> String {
     v["access_token"].as_str().unwrap().to_owned()
 }
 
+/// Rezept wie eine App hochladen; `Value::Null` löscht es.
+async fn push(ctx: &Ctx, token: &str, uid: &str, base: i64, recipe: Value) -> (StatusCode, Value) {
+    let body = json!({"uid": uid, "base_version": base, "recipe": recipe});
+    call(ctx, "POST", "/api/v1/sync/recipe", Some(token), Some(body)).await
+}
+
+/// Alles, was der Server hat
+async fn pull(ctx: &Ctx, token: &str) -> Value {
+    let (s, v) = call(ctx, "GET", "/api/v1/sync?since=0", Some(token), None).await;
+    assert_eq!(s, StatusCode::OK);
+    v
+}
+
 fn soup() -> Value {
     json!({
         "name": "Kürbissuppe mit Ingwer",
@@ -146,33 +159,20 @@ async fn setup_login_and_rights() {
         (s, v["code"].as_str()),
         (StatusCode::CONFLICT, Some("already_set_up"))
     );
-    let (s, _) = call(&ctx, "GET", "/api/v1/recipes", None, None).await;
+    let (s, _) = call(&ctx, "GET", "/api/v1/sync?since=0", None, None).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED);
 
     // Leser ohne Bearbeitungsrecht: sieht alles, darf nichts ändern
     let reader = user(&ctx, &a, "oma", false).await;
-    let (s, _) = call(&ctx, "POST", "/api/v1/recipes", Some(&reader), Some(soup())).await;
+    let (s, _) = push(&ctx, &reader, "leser-rezept-1", 0, soup()).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
-    let (s, r) = call(&ctx, "POST", "/api/v1/recipes", Some(&a), Some(soup())).await;
-    assert_eq!(s, StatusCode::CREATED);
-    let id = r["id"].as_i64().unwrap();
-    let (s, _) = call(
-        &ctx,
-        "GET",
-        &format!("/api/v1/recipes/{id}"),
-        Some(&reader),
-        None,
-    )
-    .await;
+    let (s, _) = push(&ctx, &a, "peters-suppe", 0, soup()).await;
     assert_eq!(s, StatusCode::OK);
-    let (s, _) = call(
-        &ctx,
-        "DELETE",
-        &format!("/api/v1/recipes/{id}"),
-        Some(&reader),
-        None,
-    )
-    .await;
+    assert_eq!(
+        pull(&ctx, &reader).await["recipes"][0]["uid"],
+        "peters-suppe"
+    );
+    let (s, _) = push(&ctx, &reader, "peters-suppe", 1, Value::Null).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
     // Nur Admins verwalten Benutzer
     let (s, _) = call(&ctx, "GET", "/api/v1/users", Some(&reader), None).await;
@@ -205,156 +205,53 @@ async fn setup_login_and_rights() {
 }
 
 #[tokio::test]
-async fn recipes_search_and_personal_marks() {
+async fn recipe_content_and_validation() {
     let ctx = ctx_with(false).await;
     let a = admin(&ctx).await;
-    let (_, r) = call(&ctx, "POST", "/api/v1/recipes", Some(&a), Some(soup())).await;
-    let id = r["id"].as_i64().unwrap();
+    let uid = "suppe-0001";
+    push(&ctx, &a, uid, 0, soup()).await;
+    let r = pull(&ctx, &a).await["recipes"][0].clone();
     assert_eq!(r["category"], "Suppen");
     assert_eq!(r["ingredients"][1]["note"], "frisch");
     assert_eq!(r["ingredients"][4]["amount"], Value::Null);
     assert_eq!(r["steps"][1]["timer_seconds"], 1200);
     assert_eq!(r["tags"], json!(["Herbst", "vegan"]));
     assert_eq!(r["created_by"], "Peter");
-
-    let mut dal = soup();
-    dal["name"] = json!("Linsen-Dal");
-    dal["category"] = json!("Indisch");
-    dal["tags"] = json!(["vegan"]);
-    dal["ingredients"] = json!([{"amount": 250, "unit": "g", "food": "rote Linsen"}]);
-    let (s, d) = call(&ctx, "POST", "/api/v1/recipes", Some(&a), Some(dal)).await;
-    assert_eq!(s, StatusCode::CREATED);
-    let dal_id = d["id"].as_i64().unwrap();
-
-    // Suche über Namen, Zutaten (mit Präfix und ohne Umlaut) und Schlagwörter
-    for (q, n) in [
-        ("kürbis", 1),
-        ("ingw", 1),
-        ("linsen", 1),
-        ("vegan", 2),
-        ("kurbis", 1),
-        ("suppe ingwer", 1),
-        ("gibtsnicht", 0),
-        ("\"", 0),
-        ("da", 1),
-        ("%", 0),
-    ] {
-        let (s, v) = call(
-            &ctx,
-            "GET",
-            &format!("/api/v1/recipes?q={}", urlencode(q)),
-            Some(&a),
-            None,
-        )
-        .await;
-        assert_eq!(s, StatusCode::OK);
-        assert_eq!(v.as_array().unwrap().len(), n, "Suche „{q}“");
-    }
-    let (_, v) = call(&ctx, "GET", "/api/v1/recipes?tag=Herbst", Some(&a), None).await;
-    assert_eq!(v.as_array().unwrap().len(), 1);
-
-    // Favorit, Will-ich-kochen, Bewertung, gekocht
-    let (s, v) = call(
-        &ctx,
-        "PUT",
-        &format!("/api/v1/recipes/{id}/mine"),
-        Some(&a),
-        Some(json!({"favorite": true, "want_to_cook": true, "rating": 4})),
-    )
-    .await;
-    assert_eq!(s, StatusCode::OK);
     assert_eq!(
-        (v["favorite"].clone(), v["rating"].clone()),
-        (json!(true), json!(4))
+        (&r["favorite"], &r["cooked_count"]),
+        (&json!(false), &json!(0))
     );
-    let (_, v) = call(&ctx, "GET", "/api/v1/recipes?filter=want", Some(&a), None).await;
-    assert_eq!(v.as_array().unwrap().len(), 1);
-    let (_, v) = call(
-        &ctx,
-        "POST",
-        &format!("/api/v1/recipes/{id}/cooked"),
-        Some(&a),
-        None,
-    )
-    .await;
-    assert_eq!(
-        (v["cooked_count"].clone(), v["want_to_cook"].clone()),
-        (json!(1), json!(false))
-    );
-    let (s, _) = call(
-        &ctx,
-        "PUT",
-        &format!("/api/v1/recipes/{id}/mine"),
-        Some(&a),
-        Some(json!({"rating": 9})),
-    )
-    .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
 
-    // Ändern ersetzt Zutaten; Suche folgt
+    // Ändern ersetzt Zutaten
     let mut changed = soup();
     changed["ingredients"] = json!([{"amount": 2, "food": "Karotten"}]);
+    let (s, _) = push(&ctx, &a, uid, 1, changed).await;
+    assert_eq!(s, StatusCode::OK);
+    let r = pull(&ctx, &a).await["recipes"][0].clone();
+    assert_eq!(r["ingredients"].as_array().unwrap().len(), 1);
+
+    // Reihenfolge der Kategorien
+    let (_, cats) = call(&ctx, "GET", "/api/v1/categories", Some(&a), None).await;
+    let mut ids: Vec<i64> = cats
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_i64().unwrap())
+        .collect();
+    ids.reverse();
     let (s, _) = call(
         &ctx,
         "PUT",
-        &format!("/api/v1/recipes/{id}"),
+        "/api/v1/categories",
         Some(&a),
-        Some(changed),
-    )
-    .await;
-    assert_eq!(s, StatusCode::OK);
-    let (_, v) = call(&ctx, "GET", "/api/v1/recipes?q=karotte", Some(&a), None).await;
-    assert_eq!(v.as_array().unwrap().len(), 1);
-    let (_, v) = call(&ctx, "GET", "/api/v1/recipes?q=hokkaido", Some(&a), None).await;
-    assert_eq!(v.as_array().unwrap().len(), 0);
-
-    // Schlagwort umbenennen führt zusammen; Kategorien
-    let (_, tags) = call(&ctx, "GET", "/api/v1/tags", Some(&a), None).await;
-    let herbst = tags
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|t| t["name"] == "Herbst")
-        .unwrap()["id"]
-        .as_i64()
-        .unwrap();
-    let (s, _) = call(
-        &ctx,
-        "PATCH",
-        &format!("/api/v1/tags/{herbst}"),
-        Some(&a),
-        Some(json!({"name": "VEGAN"})),
+        Some(json!(ids)),
     )
     .await;
     assert_eq!(s, StatusCode::NO_CONTENT);
-    let (_, tags) = call(&ctx, "GET", "/api/v1/tags", Some(&a), None).await;
-    assert_eq!(tags.as_array().unwrap().len(), 1);
-    let (_, cats) = call(&ctx, "GET", "/api/v1/categories", Some(&a), None).await;
-    let indisch = cats
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["name"] == "Indisch")
-        .unwrap();
-    assert_eq!(indisch["recipes"], 1);
-    let (s, _) = call(
-        &ctx,
-        "DELETE",
-        &format!("/api/v1/categories/{}", indisch["id"]),
-        Some(&a),
-        None,
-    )
-    .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
-    let (_, d) = call(
-        &ctx,
-        "GET",
-        &format!("/api/v1/recipes/{dal_id}"),
-        Some(&a),
-        None,
-    )
-    .await;
-    assert_eq!(d["category"], Value::Null);
+    assert_eq!(
+        pull(&ctx, &a).await["categories"][0]["name"],
+        cats[ids.len() - 1]["name"]
+    );
 
     // Ungültiges wird abgelehnt
     for bad in [
@@ -364,33 +261,31 @@ async fn recipes_search_and_personal_marks() {
         json!({"name": "x", "image": "../../etc/passwd"}),
         json!({"name": "x", "ingredients": [{"food": ""}]}),
     ] {
-        let (s, _) = call(&ctx, "POST", "/api/v1/recipes", Some(&a), Some(bad.clone())).await;
+        let (s, _) = push(&ctx, &a, "schlecht-1", 0, bad.clone()).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{bad}");
     }
-    let (s, _) = call(
-        &ctx,
-        "DELETE",
-        &format!("/api/v1/recipes/{id}"),
-        Some(&a),
-        None,
-    )
-    .await;
+    let (s, _) = push(&ctx, &a, uid, 2, Value::Null).await;
     assert_eq!(s, StatusCode::NO_CONTENT);
-    let (s, _) = call(
-        &ctx,
-        "GET",
-        &format!("/api/v1/recipes/{id}"),
-        Some(&a),
-        None,
-    )
-    .await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-    let (_, v) = call(&ctx, "GET", "/api/v1/recipes?q=karotte", Some(&a), None).await;
-    assert_eq!(v.as_array().unwrap().len(), 0);
+    assert_eq!(pull(&ctx, &a).await["recipes"], json!([]));
 }
 
-fn urlencode(s: &str) -> String {
-    url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
+/// Zwei Geräte schicken im selben Moment eine Änderung auf derselben Grundlage:
+/// Genau eins darf durchkommen, das andere muss den Konflikt sehen.
+#[tokio::test(flavor = "multi_thread")]
+async fn simultaneous_changes_conflict() {
+    let ctx = ctx_with(false).await;
+    let a = admin(&ctx).await;
+    for i in 0..40 {
+        let uid = format!("gleichzeitig-{i}");
+        push(&ctx, &a, &uid, 0, soup()).await;
+        let (x, y) = tokio::join!(
+            push(&ctx, &a, &uid, 1, json!({"name": "von X"})),
+            push(&ctx, &a, &uid, 1, json!({"name": "von Y"}))
+        );
+        let mut both = [x.0, y.0];
+        both.sort();
+        assert_eq!(both, [StatusCode::OK, StatusCode::CONFLICT], "Runde {i}");
+    }
 }
 
 fn jpeg() -> Vec<u8> {
@@ -402,7 +297,7 @@ fn jpeg() -> Vec<u8> {
 }
 
 #[tokio::test]
-async fn images_mealplan_and_transfer() {
+async fn images_and_transfer() {
     let ctx = ctx_with(false).await;
     let a = admin(&ctx).await;
     let (s, bytes) = raw(
@@ -469,97 +364,16 @@ async fn images_mealplan_and_transfer() {
     let mut r = soup();
     r["image"] = json!(image);
     r["photos"] = json!([image]);
-    let (s, _) = call(&ctx, "POST", "/api/v1/recipes", Some(&a), Some(r.clone())).await;
+    let (s, _) = push(&ctx, &a, "mit-fotos-1", 0, r.clone()).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     r["photos"] = json!(["AAAAAAAAAAAAAAAAAAAAAA"]);
-    let (s, _) = call(&ctx, "POST", "/api/v1/recipes", Some(&a), Some(r.clone())).await;
+    let (s, _) = push(&ctx, &a, "mit-fotos-1", 0, r.clone()).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
     r["photos"] = json!([extra]);
-    let (_, soup_r) = call(&ctx, "POST", "/api/v1/recipes", Some(&a), Some(r)).await;
-    let id = soup_r["id"].as_i64().unwrap();
-    assert_eq!(soup_r["image"], json!(image));
-    assert_eq!(soup_r["photos"], json!([extra]));
-
-    // Wochenplan: Rezept für 2 statt 4 Portionen plus Notiz
-    let (s, _) = call(
-        &ctx,
-        "POST",
-        "/api/v1/mealplan",
-        Some(&a),
-        Some(json!({"day": "2026-12-21", "meal": "dinner", "recipe_id": id, "servings": 2})),
-    )
-    .await;
-    assert_eq!(s, StatusCode::CREATED);
-    let (s, note) = call(
-        &ctx,
-        "POST",
-        "/api/v1/mealplan",
-        Some(&a),
-        Some(json!({"day": "2026-12-22", "meal": "dinner", "note": "Reste"})),
-    )
-    .await;
-    assert_eq!(s, StatusCode::CREATED);
-    let (s, _) = call(
-        &ctx,
-        "POST",
-        "/api/v1/mealplan",
-        Some(&a),
-        Some(json!({"day": "2026-12-22", "meal": "dinner", "recipe_id": 999})),
-    )
-    .await;
-    assert_eq!(s, StatusCode::NOT_FOUND);
-    let (s, _) = call(
-        &ctx,
-        "POST",
-        "/api/v1/mealplan",
-        Some(&a),
-        Some(json!({"day": "morgen", "meal": "dinner", "note": "x"})),
-    )
-    .await;
-    assert_eq!(s, StatusCode::BAD_REQUEST);
-    let (_, plan) = call(
-        &ctx,
-        "GET",
-        "/api/v1/mealplan?from=2026-12-21&to=2026-12-27",
-        Some(&a),
-        None,
-    )
-    .await;
-    assert_eq!(plan.as_array().unwrap().len(), 2);
-    assert_eq!(plan[0]["recipe_name"], "Kürbissuppe mit Ingwer");
-    let (_, need) = call(
-        &ctx,
-        "GET",
-        "/api/v1/mealplan/ingredients?from=2026-12-21&to=2026-12-27",
-        Some(&a),
-        None,
-    )
-    .await;
-    let kuerbis = need
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|n| n["food"] == "Hokkaido-Kürbis")
-        .unwrap();
-    assert_eq!(kuerbis["amount"], 0.5);
-    let (s, _) = call(
-        &ctx,
-        "PATCH",
-        &format!("/api/v1/mealplan/{}", note["id"]),
-        Some(&a),
-        Some(json!({"day": "2026-12-23"})),
-    )
-    .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
-    let (s, _) = call(
-        &ctx,
-        "DELETE",
-        &format!("/api/v1/mealplan/{}", note["id"]),
-        Some(&a),
-        None,
-    )
-    .await;
-    assert_eq!(s, StatusCode::NO_CONTENT);
+    push(&ctx, &a, "mit-fotos-1", 0, r).await;
+    let stored = pull(&ctx, &a).await["recipes"][0].clone();
+    assert_eq!(stored["image"], json!(image));
+    assert_eq!(stored["photos"], json!([extra]));
 
     // Sicherung mit Foto auf einen zweiten Server übertragen
     let (s, export) = raw(
@@ -588,18 +402,9 @@ async fn images_mealplan_and_transfer() {
         serde_json::from_slice::<Value>(&bytes).unwrap()["imported"],
         1
     );
-    let (_, list) = call(&other, "GET", "/api/v1/recipes", Some(&b), None).await;
-    assert!(list[0]["image"].is_string());
-    assert_ne!(list[0]["image"], json!(image));
-    let other_id = list[0]["id"].as_i64().unwrap();
-    let (_, copy) = call(
-        &other,
-        "GET",
-        &format!("/api/v1/recipes/{other_id}"),
-        Some(&b),
-        None,
-    )
-    .await;
+    let copy = pull(&other, &b).await["recipes"][0].clone();
+    assert!(copy["image"].is_string());
+    assert_ne!(copy["image"], json!(image));
     assert_eq!(copy["photos"].as_array().unwrap().len(), 1);
     assert_ne!(copy["photos"][0], json!(extra));
     // Zweites Mal: nichts doppelt
@@ -920,20 +725,8 @@ async fn import_from_page() {
     assert_eq!(v["steps"][0]["timer_seconds"], 600);
     assert!(v["image"].is_string(), "Foto übernommen");
     // Entwurf lässt sich direkt speichern
-    let (s, _) = call(&ctx, "POST", "/api/v1/recipes", Some(&a), Some(v)).await;
-    assert_eq!(s, StatusCode::CREATED);
-
-    let (s, v) = call(
-        &ctx,
-        "POST",
-        "/api/v1/parse/ingredients",
-        Some(&a),
-        Some(json!({"text": "Teig:\n250 g Mehl\n1 Prise Salz"})),
-    )
-    .await;
+    let (s, _) = push(&ctx, &a, "importiert-1", 0, v).await;
     assert_eq!(s, StatusCode::OK);
-    assert_eq!(v[0]["section"], "Teig");
-    assert_eq!(v[1]["unit"], "Prise");
 }
 
 /// Zwei Geräte gleichen über den Server ab: neu, geändert, Konflikt, gelöscht, Plan und Favoriten.
@@ -1016,18 +809,30 @@ async fn sync_between_devices() {
     let (s, _) = call(&ctx, "POST", "/api/v1/sync/plan", Some(&a), Some(json!({"uid": "plan-eintrag-1", "entry": {"day": "2026-12-21", "meal": "dinner", "recipe_uid": "geraet1-rezept-1", "updated_at": 100}}))).await;
     assert_eq!(s, StatusCode::NO_CONTENT);
     call(&ctx, "POST", "/api/v1/sync/plan", Some(&a), Some(json!({"uid": "plan-eintrag-1", "entry": {"day": "2026-12-25", "meal": "dinner", "recipe_uid": "geraet1-rezept-1", "updated_at": 50}}))).await;
-    let (_, plan) = call(
-        &ctx,
-        "GET",
-        "/api/v1/mealplan?from=2026-12-20&to=2026-12-31",
-        Some(&a),
-        None,
-    )
-    .await;
     assert_eq!(
-        plan[0]["day"], "2026-12-21",
+        pull(&ctx, &a).await["plan"][0]["day"],
+        "2026-12-21",
         "ältere Änderung darf nicht gewinnen"
     );
+    // Unbekanntes Rezept und kaputter Tag
+    for (entry, status) in [
+        (
+            json!({"day": "2026-12-22", "meal": "dinner", "recipe_uid": "gibtsnicht"}),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            json!({"day": "morgen", "meal": "dinner", "note": "x"}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            json!({"day": "2026-12-22", "meal": "dinner"}),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let body = json!({"uid": "plan-eintrag-2", "entry": entry});
+        let (s, _) = call(&ctx, "POST", "/api/v1/sync/plan", Some(&a), Some(body)).await;
+        assert_eq!(s, status);
+    }
     let (s, _) = call(&ctx, "POST", "/api/v1/sync/mark", Some(&a), Some(json!({"recipe_uid": "geraet1-rezept-1", "favorite": true, "want_to_cook": false, "rating": 5, "cooked_count": 2, "last_cooked": 1000, "updated_at": 200}))).await;
     assert_eq!(s, StatusCode::NO_CONTENT);
     let (_, ch) = call(&ctx, "GET", "/api/v1/sync?since=0", Some(&a), None).await;
@@ -1103,28 +908,6 @@ async fn sync_between_devices() {
     .await;
     assert_eq!(s, StatusCode::OK, "Wiederherstellen nach Rückfrage");
 
-    // Änderungen über die Weboberfläche erscheinen ebenfalls
-    let (_, list) = call(&ctx, "GET", "/api/v1/recipes", Some(&a), None).await;
-    let id = list[0]["id"].as_i64().unwrap();
-    let (_, before) = call(&ctx, "GET", "/api/v1/sync?since=0", Some(&a), None).await;
-    let seq2 = before["seq"].as_i64().unwrap();
-    call(
-        &ctx,
-        "PUT",
-        &format!("/api/v1/recipes/{id}"),
-        Some(&a),
-        Some(soup()),
-    )
-    .await;
-    let (_, ch) = call(
-        &ctx,
-        "GET",
-        &format!("/api/v1/sync?since={seq2}"),
-        Some(&a),
-        None,
-    )
-    .await;
-    assert_eq!(ch["recipes"].as_array().unwrap().len(), 1);
     // Leser dürfen nichts hochladen
     let reader = user(&ctx, &a, "leser", false).await;
     let (s, _) = call(

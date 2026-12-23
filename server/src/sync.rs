@@ -17,7 +17,13 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
-use sqlx::SqliteConnection;
+use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
+
+/// Transaktion, die von Anfang an als einzige schreibt: Zwischen Prüfen und Ändern kommt kein
+/// anderes Gerät dazwischen.
+pub async fn write_tx(db: &SqlitePool) -> sqlx::Result<Transaction<'static, Sqlite>> {
+    db.begin_with("BEGIN IMMEDIATE").await
+}
 
 /// Nächste Änderungsnummer (innerhalb der laufenden Transaktion)
 pub async fn next_seq(tx: &mut SqliteConnection) -> sqlx::Result<i64> {
@@ -39,19 +45,6 @@ pub fn valid_uid(uid: &str) -> bool {
         && uid
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-}
-
-/// Rezept als geändert markieren (neue Version, neue Änderungsnummer), z. B. nach dem
-/// Umbenennen seiner Kategorie oder eines Schlagworts.
-pub async fn touch_recipe(tx: &mut SqliteConnection, id: i64) -> sqlx::Result<()> {
-    let seq = next_seq(tx).await?;
-    sqlx::query("UPDATE recipes SET version = version + 1, seq = ?, updated_at = ? WHERE id = ?")
-        .bind(seq)
-        .bind(crate::now())
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-    Ok(())
 }
 
 pub async fn tombstone(tx: &mut SqliteConnection, kind: &str, uid: &str) -> sqlx::Result<()> {
@@ -189,10 +182,11 @@ pub struct RecipePush {
     force: bool,
 }
 
+/// Stand eines geschriebenen Rezepts
 #[derive(Serialize)]
-struct Pushed {
-    version: i64,
-    seq: i64,
+pub struct Pushed {
+    pub version: i64,
+    pub seq: i64,
 }
 
 /// Rezept vom Gerät übernehmen. 409 mit `server` (null = dort gelöscht), wenn sich das Rezept
@@ -210,11 +204,6 @@ pub async fn push_recipe(
         .recipe
         .map(|r| r.validate(&state.cfg.images_dir()))
         .transpose()?;
-    let current: Option<(i64, i64)> =
-        sqlx::query_as("SELECT id, version FROM recipes WHERE uid = ?")
-            .bind(&p.uid)
-            .fetch_optional(&state.db)
-            .await?;
     let conflict = |server: Option<Detail>| {
         (
             StatusCode::CONFLICT,
@@ -222,53 +211,61 @@ pub async fn push_recipe(
         )
             .into_response()
     };
-    match (current, recipe) {
+    let mut tx = write_tx(&state.db).await?;
+    let current: Option<(i64, i64)> =
+        sqlx::query_as("SELECT id, version FROM recipes WHERE uid = ?")
+            .bind(&p.uid)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (pushed, action, name) = match (current, recipe) {
+        (None, None) => return Ok(StatusCode::NO_CONTENT.into_response()),
+        (Some((id, version)), _) if version != p.base_version && !p.force => {
+            drop(tx);
+            return Ok(conflict(Some(recipes::load(&state.db, user.id, id).await?)));
+        }
         // Neu auf dem Gerät, oder auf dem Server gelöscht
         (None, Some(r)) => {
-            let deleted: Option<i64> =
-                sqlx::query_scalar("SELECT seq FROM tombstones WHERE kind = 'recipe' AND uid = ?")
-                    .bind(&p.uid)
-                    .fetch_optional(&state.db)
-                    .await?;
-            if deleted.is_some() && p.base_version > 0 && !p.force {
+            let deleted = sqlx::query("DELETE FROM tombstones WHERE kind = 'recipe' AND uid = ?")
+                .bind(&p.uid)
+                .execute(&mut *tx)
+                .await?
+                .rows_affected()
+                > 0;
+            // Ohne commit bleibt die Löschmarke stehen
+            if deleted && p.base_version > 0 && !p.force {
                 return Ok(conflict(None));
             }
-            let id = recipes::insert(&state.db, Some(user.id), &r, &p.uid).await?;
-            sqlx::query("DELETE FROM tombstones WHERE kind = 'recipe' AND uid = ?")
-                .bind(&p.uid)
-                .execute(&state.db)
-                .await?;
-            audit(&state.db, user.id, "recipe_created", &r.name).await;
-            let (version, seq): (i64, i64) =
-                sqlx::query_as("SELECT version, seq FROM recipes WHERE id = ?")
-                    .bind(id)
-                    .fetch_one(&state.db)
-                    .await?;
-            Ok(Json(Pushed { version, seq }).into_response())
+            let pushed = recipes::insert(&mut tx, user.id, &r, &p.uid).await?;
+            (Some(pushed), "recipe_created", r.name)
         }
-        (None, None) => Ok(StatusCode::NO_CONTENT.into_response()),
-        (Some((id, version)), r) => {
-            if version != p.base_version && !p.force {
-                return Ok(conflict(Some(recipes::load(&state.db, user.id, id).await?)));
-            }
-            match r {
-                Some(r) => {
-                    recipes::replace(&state.db, id, &r).await?;
-                    audit(&state.db, user.id, "recipe_changed", &r.name).await;
-                    let (version, seq): (i64, i64) =
-                        sqlx::query_as("SELECT version, seq FROM recipes WHERE id = ?")
-                            .bind(id)
-                            .fetch_one(&state.db)
-                            .await?;
-                    Ok(Json(Pushed { version, seq }).into_response())
-                }
-                None => {
-                    let name = recipes::remove(&state.db, id).await?;
-                    audit(&state.db, user.id, "recipe_deleted", name).await;
-                    Ok(StatusCode::NO_CONTENT.into_response())
-                }
-            }
+        (Some((id, _)), Some(r)) => {
+            let pushed = recipes::replace(&mut tx, id, &r).await?;
+            (Some(pushed), "recipe_changed", r.name)
         }
+        (Some((id, _)), None) => (None, "recipe_deleted", recipes::remove(&mut tx, id).await?),
+    };
+    tx.commit().await?;
+    audit(&state.db, user.id, action, name).await;
+    Ok(match pushed {
+        Some(p) => Json(p).into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    })
+}
+
+const MEALS: &[&str] = &["breakfast", "lunch", "dinner", "snack"];
+
+/// „JJJJ-MM-TT“ mit plausiblen Werten
+fn valid_day(d: &str) -> bool {
+    let b = d.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    let num = |s: &str| s.parse::<u32>().ok();
+    match (num(&d[0..4]), num(&d[5..7]), num(&d[8..10])) {
+        (Some(y), Some(m), Some(day)) => {
+            (2000..=2200).contains(&y) && (1..=12).contains(&m) && (1..=31).contains(&day)
+        }
+        _ => false,
     }
 }
 
@@ -293,6 +290,21 @@ pub struct PlanInput {
     updated_at: i64,
 }
 
+impl PlanInput {
+    fn check(&self) -> ApiResult<()> {
+        let ok = valid_day(&self.day)
+            && MEALS.contains(&self.meal.as_str())
+            && self.note.chars().count() <= 300
+            && !self.note.chars().any(char::is_control)
+            && self.servings.is_none_or(|s| s > 0.0 && s <= 1000.0);
+        if ok {
+            Ok(())
+        } else {
+            Err(ApiError::bad_request("invalid_entry"))
+        }
+    }
+}
+
 /// Wochenplan-Eintrag vom Gerät; die neuere Fassung gilt.
 pub async fn push_plan(
     State(state): State<AppState>,
@@ -302,7 +314,7 @@ pub async fn push_plan(
     if !valid_uid(&p.uid) {
         return Err(ApiError::bad_request("invalid_uid"));
     }
-    let mut tx = state.db.begin().await?;
+    let mut tx = write_tx(&state.db).await?;
     let existing: Option<i64> =
         sqlx::query_scalar("SELECT updated_at FROM meal_plan WHERE uid = ?")
             .bind(&p.uid)
@@ -319,7 +331,7 @@ pub async fn push_plan(
             }
         }
         Some(e) => {
-            crate::routes::mealplan::check_fields(&e.day, &e.meal, &e.note, e.servings)?;
+            e.check()?;
             if existing.is_some_and(|t| t > e.updated_at) {
                 // Server hat Neueres; das Gerät bekommt es beim nächsten Abholen
                 return Ok(StatusCode::NO_CONTENT);
@@ -389,7 +401,7 @@ pub async fn push_mark(
     if m.rating.is_some_and(|r| !(1..=5).contains(&r)) || !(0..=100_000).contains(&m.cooked_count) {
         return Err(ApiError::bad_request("invalid_mark"));
     }
-    let mut tx = state.db.begin().await?;
+    let mut tx = write_tx(&state.db).await?;
     let recipe: i64 = sqlx::query_scalar("SELECT id FROM recipes WHERE uid = ?")
         .bind(&m.recipe_uid)
         .fetch_optional(&mut *tx)
@@ -441,6 +453,14 @@ pub async fn put_image(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn days() {
+        assert!(valid_day("2026-12-20"));
+        assert!(!valid_day("2026-13-01"));
+        assert!(!valid_day("20-12-2026"));
+        assert!(!valid_day("2026-12-2x"));
+    }
 
     #[test]
     fn uids() {

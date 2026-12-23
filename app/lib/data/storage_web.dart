@@ -7,6 +7,7 @@ class LocalFiles {
   static Future<LocalFiles> open() async => LocalFiles._();
 
   Future<String?> readDb() async => null;
+  Future<void> keepDamagedDb() async {}
   Future<void> writeDb(String json) async {}
   String? imagePath(String name) => null;
   bool hasImage(String name) => false;

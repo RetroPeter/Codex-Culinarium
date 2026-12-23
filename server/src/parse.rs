@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Ingredient {
     #[serde(default)]
     pub section: String,
@@ -322,24 +322,6 @@ fn drop_plural_marks(s: &str) -> String {
     out
 }
 
-/// Mehrere Zeilen; Zeilen, die mit „:“ enden („Für den Teig:“), werden zur Gruppe.
-pub fn ingredient_lines(text: &str) -> Vec<Ingredient> {
-    let mut section = String::new();
-    let mut out = Vec::new();
-    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        if let Some(head) = line.strip_suffix(':')
-            && leading_amount(head).0.is_none()
-        {
-            section = head.trim().to_owned();
-            continue;
-        }
-        let mut ing = ingredient(line);
-        ing.section.clone_from(&section);
-        out.push(ing);
-    }
-    out
-}
-
 /// Entfernt Steuerzeichen, HTML-Reste und doppelte Leerzeichen.
 pub fn clean(s: &str) -> String {
     let s = crate::import::decode_entities(s);
@@ -547,14 +529,6 @@ mod tests {
         assert_eq!(i("&frac12; TL Salz").3, "Salz".to_string());
         // Nur eine Einheit ohne Zutat bleibt Zutat
         assert_eq!(i("1 Prise").3, "Prise");
-    }
-
-    #[test]
-    fn sections() {
-        let v = ingredient_lines("Für den Teig:\n250 g Mehl\n\nBelag:\n1 kg Zwiebeln");
-        assert_eq!(v.len(), 2);
-        assert_eq!(v[0].section, "Für den Teig");
-        assert_eq!(v[1].section, "Belag");
     }
 
     #[test]

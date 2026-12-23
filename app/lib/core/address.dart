@@ -12,7 +12,7 @@ import 'api_exception.dart';
 const _localSuffixes = ['.local', '.lan', '.home.arpa', '.internal'];
 
 /// So lange darf eine Adresse beim Ausprobieren schweigen
-const _probeTime = Duration(seconds: 4);
+const probeTime = Duration(seconds: 4);
 
 /// „192.168.178.30:8080“ → „http://192.168.178.30:8080“, „kochen.example.de“ → „https://kochen.example.de“.
 /// Eine angegebene Art bleibt stehen; Schrägstriche am Ende fallen weg.
@@ -39,9 +39,9 @@ Future<String> findServer(String raw, String path, {bool Function(Object? data)?
   if (candidates.length == 1) return candidates.single;
   String? other;
   for (final url in candidates) {
-    final dio = Dio(BaseOptions(connectTimeout: _probeTime, receiveTimeout: _probeTime, followRedirects: false));
+    final dio = Dio(BaseOptions(connectTimeout: probeTime, receiveTimeout: probeTime, followRedirects: false));
     try {
-      final r = await dio.get<Object?>('$url$path').timeout(_probeTime);
+      final r = await dio.get<Object?>('$url$path').timeout(probeTime);
       if (accept == null || accept(r.data)) return url;
       other ??= url;
     } on DioException catch (e) {
@@ -54,31 +54,6 @@ Future<String> findServer(String raw, String path, {bool Function(Object? data)?
     }
   }
   return other ?? (throw ApiException('network'));
-}
-
-/// Meldet sich dort GoodsList? Seit 1.5.6 nennt der Server seinen Namen, ältere erkennt man an `words_hash`.
-/// Dieselbe Regel steht im Server (`shopping::is_goodslist`).
-bool isGoodsList(Object? info) =>
-    info is Map &&
-    (info.containsKey('name')
-        ? info['name'] == 'GoodsList'
-        : info['version'] is String && info['words_hash'] is String);
-
-/// Läuft vor jeder Anfrage mit Listencode, damit der nie an einen fremden Server geht.
-Future<void> requireGoodsList(String url) async {
-  if (!httpAllowed(url)) throw ApiException('https_required');
-  final dio = Dio(BaseOptions(connectTimeout: _probeTime, receiveTimeout: _probeTime, followRedirects: false));
-  try {
-    final r = await dio.get<Object?>('$url/info').timeout(_probeTime);
-    if (!isGoodsList(r.data)) throw ApiException('wrong_goodslist');
-  } on DioException catch (e) {
-    if (untrustedCertificate(e)) throw ApiException('certificate_untrusted');
-    throw ApiException(foreignAnswer(e) ? 'wrong_goodslist' : 'goodslist_unreachable');
-  } on TimeoutException {
-    throw ApiException('goodslist_unreachable');
-  } finally {
-    dio.close(force: true);
-  }
 }
 
 /// Kam die Antwort von etwas anderem als dem gesuchten Server? 403, 429 und 5xx schickt auch der eigene

@@ -100,17 +100,16 @@ DateTime parseDay(String key) {
   return DateTime(int.parse(p[0]), int.parse(p[1]), int.parse(p[2]));
 }
 
+/// [n] Kalendertage weiter. Nicht über `Duration`: Am Tag der Zeitumstellung sind es 23 oder 25 Stunden.
+DateTime addDays(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
+
 /// Montag der Woche, in der [d] liegt
-DateTime weekStart(DateTime d) {
-  final day = DateTime(d.year, d.month, d.day);
-  return day.subtract(Duration(days: day.weekday - DateTime.monday));
-}
+DateTime weekStart(DateTime d) => addDays(d, DateTime.monday - d.weekday);
 
 /// Kalenderwoche nach ISO 8601
 int isoWeek(DateTime d) {
-  final thursday = d.add(Duration(days: DateTime.thursday - d.weekday));
-  final firstThursday = DateTime(thursday.year, 1, 1);
-  return 1 + thursday.difference(firstThursday).inDays ~/ 7;
+  final thursday = DateTime.utc(d.year, d.month, d.day + DateTime.thursday - d.weekday);
+  return 1 + thursday.difference(DateTime.utc(thursday.year)).inDays ~/ 7;
 }
 
 /// Findet Zutaten, die ein Schritt erwähnt („Die Linsen waschen“ → Linsen).

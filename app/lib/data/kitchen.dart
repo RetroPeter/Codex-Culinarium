@@ -5,11 +5,10 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
-import '../core/address.dart';
 import '../core/api.dart';
-import '../core/format.dart';
 import '../core/models.dart';
-import 'recipe_parser.dart';
+import 'page_import.dart';
+import 'shopping.dart';
 import 'storage.dart';
 
 /// Rezept auf dem Gerät mit Abgleichsstand
@@ -82,36 +81,6 @@ class _StoredPlan {
       _StoredPlan(PlanEntry.fromJson(j['entry'] as Json), dirty: j['dirty'] == true, deleted: j['deleted'] == true);
 }
 
-/// Einkauf, der noch an GoodsList muss
-class PendingShopping {
-  PendingShopping(this.items, this.createdAt);
-
-  final List<(String, String)> items;
-  final int createdAt;
-
-  Json toJson() => {
-    'items': [
-      for (final (t, a) in items) [t, a],
-    ],
-    'created_at': createdAt,
-  };
-
-  factory PendingShopping.fromJson(Json j) => PendingShopping([
-    for (final i in j['items'] as List) ((i as List)[0] as String, i[1] as String),
-  ], j['created_at'] as int? ?? 0);
-}
-
-/// Ziel in GoodsList: Adresse, Listen-ID, Name in der Liste
-class GoodsTarget {
-  const GoodsTarget(this.url, this.code, this.author);
-
-  final String url;
-  final String code;
-  final String author;
-
-  bool get complete => url.isNotEmpty && code.isNotEmpty;
-}
-
 /// Ein Rezept, das auf Gerät und Server verschieden geändert wurde
 class Conflict {
   Conflict(this.mine, this.server, this.serverVersion);
@@ -139,6 +108,9 @@ class Kitchen extends ChangeNotifier {
   final _outbox = <PendingShopping>[];
   int _seq = 0;
 
+  /// Bis 1.0.10 blieb ein geändertes Foto auf dem Gerät hängen und mit ihm das ganze Rezept
+  bool _findLostPhotos = false;
+
   /// Server und Konto, mit dem zuletzt abgeglichen wurde
   String? _syncKey;
 
@@ -150,6 +122,7 @@ class Kitchen extends ChangeNotifier {
   Timer? _saveTimer;
   Timer? _syncTimer;
   Future<void>? _running;
+  Future<int>? _flushing;
   GoodsTarget Function()? goodsTarget;
 
   static Future<Kitchen> open() async {
@@ -169,35 +142,53 @@ class Kitchen extends ChangeNotifier {
   // ---------------------------------------------------------------- Speichern
 
   Future<void> _load() async {
-    final raw = await _files.readDb();
-    if (raw == null) return;
+    var damaged = false;
+    // Ein unlesbarer Eintrag darf die anderen nicht mitreißen
+    void each(Object? list, void Function(Json entry) read) {
+      for (final e in list as List? ?? const []) {
+        try {
+          read(e as Json);
+        } catch (e) {
+          debugPrint('Eintrag nicht lesbar: $e');
+          damaged = true;
+        }
+      }
+    }
+
     try {
+      final raw = await _files.readDb();
+      if (raw == null) return;
       final j = jsonDecode(raw) as Json;
-      for (final r in j['recipes'] as List? ?? const []) {
-        final s = _Stored.fromJson(r as Json);
+      _seq = j['seq'] as int? ?? 0;
+      _syncKey = j['sync_key'] as String?;
+      each(j['recipes'], (e) {
+        final s = _Stored.fromJson(e);
         _recipes[s.recipe.id] = s;
-      }
-      for (final p in j['plan'] as List? ?? const []) {
-        final s = _StoredPlan.fromJson(p as Json);
-        _plan[s.entry.id] = s;
-      }
+      });
+      each(j['plan'], (e) {
+        final p = _StoredPlan.fromJson(e);
+        _plan[p.entry.id] = p;
+      });
+      each(j['outbox'], (e) => _outbox.add(PendingShopping.fromJson(e)));
+      _categoryOrder = [for (final c in j['category_order'] as List? ?? const []) c as String];
       for (final e in (j['conflicts'] as Map? ?? const {}).entries) {
         final v = e.value as Json;
         _conflicts[e.key as String] = (v['server'] as Json?, v['version'] as int? ?? 0);
       }
-      _categoryOrder = [for (final c in j['category_order'] as List? ?? const []) c as String];
-      for (final o in j['outbox'] as List? ?? const []) {
-        _outbox.add(PendingShopping.fromJson(o as Json));
-      }
-      _seq = j['seq'] as int? ?? 0;
-      _syncKey = j['sync_key'] as String?;
+      _findLostPhotos = (j['format'] as int? ?? 1) < 2;
     } catch (e) {
       debugPrint('Datenbestand nicht lesbar: $e');
+      damaged = true;
     }
+    if (damaged) await _files.keepDamagedDb();
+    // Einmal alles vom Server holen: ersetzt Unlesbares und findet Fotos, die nie ankamen
+    if (damaged || _findLostPhotos) _seq = 0;
+    // Nur vor dem ersten Zugriff: ein offener Editor hat Fotos, die noch kein Rezept kennt
+    if (!damaged) await _cleanImages();
   }
 
   String _encode() => jsonEncode({
-    'format': 1,
+    'format': _findLostPhotos ? 1 : 2,
     'seq': _seq,
     'sync_key': _syncKey,
     'recipes': [for (final s in _recipes.values) s.toJson()],
@@ -216,7 +207,11 @@ class Kitchen extends ChangeNotifier {
     _saveTimer = Timer(const Duration(milliseconds: 300), () => unawaited(_files.writeDb(_encode())));
     if (sync && _api != null) {
       _syncTimer?.cancel();
-      _syncTimer = Timer(Duration(milliseconds: kIsWeb ? 300 : 1500), () => unawaited(this.sync()));
+      _syncTimer = Timer(Duration(milliseconds: kIsWeb ? 300 : 1500), () async {
+        // Ein laufender Abgleich kennt diese Änderung vielleicht noch nicht
+        await _running;
+        await this.sync();
+      });
     }
   }
 
@@ -316,18 +311,23 @@ class Kitchen extends ChangeNotifier {
 
   // ---------------------------------------------------------------- Ändern
 
-  Future<Recipe> save(String? id, RecipeDraft d) async {
+  /// Rezept anlegen oder ändern. [base] ist die Fassung, die im Editor geöffnet wurde: Kam seitdem
+  /// eine neuere vom Server, entscheidet der Benutzer wie bei jedem anderen Konflikt.
+  Future<Recipe> save(String? id, RecipeDraft d, {Recipe? base}) async {
     final uid = id ?? newId();
     final old = _recipes[uid];
     final r = d.toRecipe(uid, base: old?.recipe, now: _now);
     if (old == null) {
       _recipes[uid] = _Stored(r, dirty: true);
     } else {
+      if (base != null && !_sameContent(base, old.recipe) && !_sameContent(r, old.recipe)) {
+        _conflicts[uid] = (old.recipe.toJson(), old.version);
+      }
+      if (!_samePhotos(old.recipe, r)) old.imageOnServer = false;
       old
         ..recipe = r
         ..dirty = true
         ..deleted = false;
-      if (!_samePhotos(old.recipe, r)) old.imageOnServer = false;
     }
     if (r.category != null && !_categoryOrder.contains(r.category)) _categoryOrder.add(r.category!);
     _changed();
@@ -481,25 +481,12 @@ class Kitchen extends ChangeNotifier {
   }
 
   /// Zutaten der geplanten Rezepte, nach Portionen umgerechnet und zusammengezählt
-  List<(String food, String unit, double? amount, List<String> recipes)> planIngredients(String from, String to) {
-    final rows = <(String, String), (String, double?, bool, List<String>)>{};
-    for (final e in plan(from, to)) {
-      final r = e.recipeId == null ? null : recipe(e.recipeId!);
-      if (r == null) continue;
-      final factor = (e.servings ?? r.servings) / (r.servings <= 0 ? 1 : r.servings);
-      for (final i in r.ingredients) {
-        final key = (i.food.toLowerCase(), i.unit);
-        final old = rows[key];
-        final a = i.amount == null ? null : i.amount! * factor;
-        final unknown = (old?.$3 ?? false) || a == null;
-        final sum = unknown ? null : (old?.$2 ?? 0) + a;
-        final names = [...?old?.$4];
-        if (!names.contains(r.name)) names.add(r.name);
-        rows[key] = (old?.$1 ?? i.food, sum, unknown, names);
-      }
-    }
-    return [for (final e in rows.entries) (e.value.$1, e.key.$2, e.value.$2, e.value.$4)];
-  }
+  List<(String food, String unit, double? amount, List<String> recipes)> planIngredients(String from, String to) =>
+      sumIngredients([
+        for (final e in plan(from, to))
+          if (e.recipeId case final id?)
+            if (recipe(id) case final r?) (r, (e.servings ?? r.servings) / (r.servings <= 0 ? 1 : r.servings)),
+      ]);
 
   // ---------------------------------------------------------------- Fotos
 
@@ -545,67 +532,9 @@ class Kitchen extends ChangeNotifier {
       final j = await _api!.post<Json>('/import/url', {'url': url});
       return (RecipeDraft.fromJson(j), j['complete'] == true, null);
     }
-    final dio = Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 25),
-        headers: {'User-Agent': _browserAgent, 'Accept-Language': 'de,en;q=0.8'},
-      ),
-    );
-    final Response<String> page;
-    try {
-      page = await dio.get<String>(
-        url,
-        options: Options(
-          responseType: ResponseType.plain,
-          headers: {'Accept': 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8'},
-        ),
-      );
-    } on DioException catch (e) {
-      throw ApiException(e.response == null ? 'unreachable' : 'page_error');
-    }
-    final parsed = parsePage(page.data ?? '', page.realUri);
-    if (parsed == null) throw ApiException('no_recipe_found');
-    String? failure;
-    for (final img in parsed.images) {
-      final (bytes, reason) = await _fetchImage(dio, img, page.realUri.toString());
-      if (bytes != null) {
-        parsed.draft.image = await addImage(bytes);
-        failure = null;
-        break;
-      }
-      failure ??= reason;
-    }
-    return (parsed.draft, parsed.complete, failure);
-  }
-
-  static const _browserAgent =
-      'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
-
-  /// Lädt ein Foto wie ein Browser. Liefert die Bytes oder den Grund des Fehlschlags.
-  Future<(List<int>?, String)> _fetchImage(Dio dio, String url, String referer) async {
-    try {
-      final r = await dio.get<List<int>>(
-        url,
-        options: Options(
-          responseType: ResponseType.bytes,
-          // Ohne AVIF: das kann Flutter auf Android nicht anzeigen
-          headers: {'Accept': 'image/jpeg,image/png,image/webp,image/gif;q=0.9,*/*;q=0.5', 'Referer': referer},
-        ),
-      );
-      final bytes = r.data;
-      if (bytes == null || bytes.isEmpty) return (null, '0 B');
-      if (bytes.length > 25 * 1024 * 1024) return (null, '> 25 MB');
-      final format = imageFormat(bytes);
-      if (format == null) return (null, r.headers.value('content-type') ?? '?');
-      if (format == 'avif') return (null, 'AVIF');
-      return (bytes, '');
-    } on DioException catch (e) {
-      final status = e.response?.statusCode;
-      return (null, status != null ? 'HTTP $status' : e.type.name);
-    } catch (e) {
-      return (null, e.runtimeType.toString());
-    }
+    final (draft, complete, photo, failure) = await fetchRecipePage(url);
+    if (photo != null) draft.image = await addImage(photo);
+    return (draft, complete, failure);
   }
 
   // ---------------------------------------------------------------- Einkaufen
@@ -626,7 +555,7 @@ class Kitchen extends ChangeNotifier {
     final target = goodsTarget?.call();
     if (target == null || !target.complete) throw ApiException('goodslist_not_configured');
     try {
-      final (added, skipped) = await _postGoods(target, items);
+      final (added, skipped) = await postGoods(target, items);
       return (added, skipped, 0);
     } on ApiException catch (e) {
       if (e.code != 'goodslist_unreachable') rethrow;
@@ -636,53 +565,16 @@ class Kitchen extends ChangeNotifier {
     }
   }
 
-  Future<(int, int)> _postGoods(GoodsTarget t, List<(String, String)> items) async {
-    await requireGoodsList(t.url);
-    final dio = Dio(
-      BaseOptions(
-        baseUrl: t.url.replaceAll(RegExp(r'/+$'), ''),
-        connectTimeout: const Duration(seconds: 5),
-        receiveTimeout: const Duration(seconds: 15),
-        headers: {'X-GoodsList-List': t.code},
-        followRedirects: false,
-      ),
-    );
-    var added = 0;
-    var skipped = 0;
-    for (final (text, amount) in items) {
-      final clean = text.trim();
-      if (clean.isEmpty) continue;
-      final a = amount.trim();
-      final body = <String, Object>{
-        'text': _cut(a.length > 20 ? '$a $clean' : clean, 200),
-        'single': true,
-        'author': _cut(t.author, 40),
-        if (a.isNotEmpty && a.length <= 20) 'amount': a,
-      };
-      try {
-        final r = await dio.post<Json>('/items', data: body);
-        added += (r.data?['created'] as List?)?.length ?? 0;
-        skipped += r.data?['skipped'] as int? ?? 0;
-      } on DioException catch (e) {
-        final s = e.response?.statusCode;
-        if (s == 404) throw ApiException('goodslist_list_not_found');
-        if (s == 429) throw ApiException('goodslist_busy');
-        throw ApiException('goodslist_unreachable');
-      }
-    }
-    return (added, skipped);
-  }
+  /// Gemerkte Einkäufe nachsenden. Läuft nie doppelt, sonst käme alles zweimal an.
+  Future<int> flushShopping() => _flushing ??= _flushShopping().whenComplete(() => _flushing = null);
 
-  static String _cut(String s, int max) => s.length <= max ? s : s.substring(0, max);
-
-  /// Gemerkte Einkäufe nachsenden
-  Future<int> flushShopping() async {
+  Future<int> _flushShopping() async {
     final target = goodsTarget?.call();
     if (_outbox.isEmpty || target == null || !target.complete) return 0;
     var sent = 0;
     while (_outbox.isNotEmpty) {
       try {
-        await _postGoods(target, _outbox.first.items);
+        await postGoods(target, _outbox.first.items);
       } on ApiException {
         break;
       }
@@ -749,20 +641,24 @@ class Kitchen extends ChangeNotifier {
     _changed();
   }
 
-  /// Gleicher Inhalt hier und dort, etwa nach einem Serverwechsel: dann gibt es nichts zu fragen
-  static bool _sameContent(Json? server, Recipe mine) {
-    if (server == null) return false;
-    final there = Recipe.fromJson({'nutrition': mine.nutrition?.toJson(), ...server});
-    return jsonEncode(there.contentJson()) == jsonEncode(mine.contentJson());
+  /// Gleicher Inhalt, etwa nach einem Serverwechsel: dann gibt es nichts zu fragen.
+  /// Der Server sortiert Schlagwörter, ihre Reihenfolge zählt also nicht.
+  static bool _sameContent(Recipe a, Recipe b) {
+    String content(Recipe r) => jsonEncode({
+      ...r.contentJson(),
+      'tags': [...r.tags]..sort(),
+    });
+    return content(a) == content(b);
   }
+
+  /// Serverfassung lesen. Server vor 1.0.9 kennen keine Nährwerte: dann gelten die eigenen
+  static Recipe _fromServer(Json server, Recipe? mine) =>
+      Recipe.fromJson({'nutrition': mine?.nutrition?.toJson(), ...server});
 
   /// Serverfassung übernehmen (Persönliches bleibt, falls hier noch nicht abgeglichen)
   void _adopt(Json server, int version) {
     final old = _recipes[(server['uid'] ?? server['id']).toString()];
-    // Server vor 1.0.9 kennen keine Nährwerte: die eigenen behalten
-    final r = Recipe.fromJson(
-      server.containsKey('nutrition') ? server : {...server, 'nutrition': old?.recipe.nutrition?.toJson()},
-    );
+    final r = _fromServer(server, old?.recipe);
     final keepMarks = old != null && old.marksDirty;
     final merged = keepMarks
         ? Recipe.fromJson({
@@ -794,15 +690,15 @@ class Kitchen extends ChangeNotifier {
     notifyListeners();
     try {
       await _pushImages(api);
-      await _pushRecipes(api);
+      final refused = await _pushRecipes(api);
       await _pushMarks(api);
       await _pushPlan(api);
       await _pull(api);
       await _downloadImages(api);
       await flushShopping();
-      syncState = SyncState.idle;
+      syncState = refused == null ? SyncState.idle : SyncState.error;
       lastSync = DateTime.now();
-      lastError = null;
+      lastError = refused;
     } on ApiException catch (e) {
       syncState = e.code == 'network' ? SyncState.offline : SyncState.error;
       lastError = e.code;
@@ -813,56 +709,73 @@ class Kitchen extends ChangeNotifier {
     _changed(sync: false);
   }
 
+  // Während eine Anfrage läuft, kann der Benutzer weiterarbeiten. Als erledigt gilt deshalb nur
+  // genau die Fassung, die geschickt wurde; Neueres bleibt für den nächsten Abgleich vorgemerkt.
+
   Future<void> _pushImages(Api api) async {
     if (!LocalFiles.persistent || !_canEdit) return;
-    for (final s in _recipes.values) {
+    for (final s in _recipes.values.toList()) {
       if (s.deleted || s.imageOnServer) continue;
-      for (final name in _photosOf(s.recipe)) {
+      final sent = s.recipe;
+      for (final name in _photosOf(sent)) {
         final bytes = await _files.readImage(name);
         if (bytes == null) continue;
         // Schon vorhandene nimmt der Server ohne Fehler an
         await api.upload<void>('/images/$name', bytes, contentType: 'image/jpeg', method: 'PUT');
       }
-      s.imageOnServer = true;
+      s.imageOnServer = _samePhotos(s.recipe, sent);
     }
   }
 
-  Future<void> _pushRecipes(Api api) async {
-    if (!_canEdit) return;
+  /// Liefert Grund und Rezept, falls der Server eines ablehnt; es bleibt vorgemerkt.
+  Future<String?> _pushRecipes(Api api) async {
+    if (!_canEdit) return null;
+    String? refused;
     for (final s in _recipes.values.where((s) => s.dirty).toList()) {
-      final id = s.recipe.id;
+      final sent = s.recipe;
+      final id = sent.id;
       if (_conflicts.containsKey(id)) continue;
-      final force = s.force;
+      final deleted = s.deleted;
       try {
         final r = await api.post<Json?>('/sync/recipe', {
           'uid': id,
           'base_version': s.version,
-          'recipe': s.deleted ? null : s.recipe.contentJson(),
-          'force': force,
+          'recipe': deleted ? null : sent.contentJson(),
+          'force': s.force,
         });
         s.force = false;
-        if (s.deleted) {
-          _recipes.remove(id);
+        if (deleted) {
+          // Inzwischen wieder gespeichert: gilt auf dem Server als neu
+          if (s.deleted) {
+            _recipes.remove(id);
+          } else {
+            s.version = 0;
+          }
         } else {
-          s
-            ..version = r?['version'] as int? ?? s.version
-            ..dirty = false;
+          s.version = r?['version'] as int? ?? s.version;
+          if (_recipes[id] == null) {
+            // Neu angelegt und während des Hochladens gelöscht: die Löschung muss noch zum Server
+            _recipes[id] = s..deleted = true;
+          }
+          s.dirty = s.deleted || !_sameContent(s.recipe, sent);
         }
       } on ApiException catch (e) {
         final server = e.data?['server'] as Json?;
-        if (e.code == 'conflict' && !s.deleted && _sameContent(server, s.recipe)) {
-          _adopt(server!, server['version'] as int? ?? s.version);
-        } else if (e.code == 'conflict') {
-          _conflicts[id] = (server, server?['version'] as int? ?? s.version);
+        if (e.code == 'conflict') {
+          final version = server?['version'] as int? ?? s.version;
+          if (server != null && !s.deleted && _sameContent(_fromServer(server, s.recipe), s.recipe)) {
+            _adopt(server, version);
+          } else {
+            _conflicts[id] = (server, version);
+          }
         } else if (e.status == 400) {
-          // Der Server lehnt den Inhalt ab: nicht endlos neu versuchen, aber hier behalten
-          s.dirty = false;
-          lastError = e.code;
+          refused ??= '${e.code}: ${sent.name}';
         } else {
           rethrow;
         }
       }
     }
+    return refused;
   }
 
   Future<void> _pushMarks(Api api) async {
@@ -878,7 +791,7 @@ class Kitchen extends ChangeNotifier {
           'last_cooked': r.lastCooked,
           'updated_at': s.marksAt == 0 ? r.updatedAt : s.marksAt,
         });
-        s.marksDirty = false;
+        s.marksDirty = !identical(s.recipe, r);
       } on ApiException catch (e) {
         if (e.status != 404) rethrow;
       }
@@ -887,15 +800,17 @@ class Kitchen extends ChangeNotifier {
 
   Future<void> _pushPlan(Api api) async {
     for (final p in _plan.values.where((p) => p.dirty).toList()) {
+      final sent = p.entry;
+      final deleted = p.deleted;
       // Rezept noch nicht beim Server: später
-      final rid = p.entry.recipeId;
-      if (!p.deleted && rid != null && (_recipes[rid]?.version ?? 0) == 0) continue;
+      final rid = sent.recipeId;
+      if (!deleted && rid != null && (_recipes[rid]?.version ?? 0) == 0) continue;
       try {
-        await api.post<void>('/sync/plan', {'uid': p.entry.id, 'entry': p.deleted ? null : p.entry.syncJson()});
-        if (p.deleted) {
-          _plan.remove(p.entry.id);
+        await api.post<void>('/sync/plan', {'uid': sent.id, 'entry': deleted ? null : sent.syncJson()});
+        if (deleted) {
+          _plan.remove(sent.id);
         } else {
-          p.dirty = false;
+          p.dirty = p.deleted || !identical(p.entry, sent);
         }
       } on ApiException catch (e) {
         if (e.status != 404 && e.status != 400) rethrow;
@@ -910,9 +825,15 @@ class Kitchen extends ChangeNotifier {
       final id = server['uid'] as String;
       final version = server['version'] as int? ?? 1;
       final local = _recipes[id];
-      if (local != null && !local.deleted && _sameContent(server, local.recipe)) {
+      final there = _fromServer(server, local?.recipe);
+      if (local != null && !local.deleted && _sameContent(there, local.recipe)) {
         _adopt(server, version);
         continue;
+      }
+      if (_findLostPhotos && local != null && local.version == version && !_samePhotos(there, local.recipe)) {
+        local
+          ..dirty = true
+          ..imageOnServer = false;
       }
       if (local != null && local.dirty && local.version != version) {
         // Hier und dort geändert: nachfragen
@@ -955,6 +876,10 @@ class Kitchen extends ChangeNotifier {
     final serverOrder = [for (final c in j['categories'] as List) (c as Json)['name'] as String];
     _categoryOrder = [...serverOrder, ..._categoryOrder.where((c) => !serverOrder.contains(c))];
     _seq = j['seq'] as int? ?? _seq;
+    if (_findLostPhotos) {
+      _findLostPhotos = false;
+      _changed();
+    }
   }
 
   Future<void> _downloadImages(Api api) async {
@@ -977,7 +902,7 @@ class Kitchen extends ChangeNotifier {
   }
 
   /// Nicht mehr benutzte Fotos auf dem Gerät entfernen
-  Future<void> cleanImages() => _files.removeImagesExcept({
+  Future<void> _cleanImages() => _files.removeImagesExcept({
     for (final s in _recipes.values) ..._photosOf(s.recipe),
     for (final c in _conflicts.values) ...[
       ?c.$1?['image'] as String?,
@@ -1037,26 +962,4 @@ class Kitchen extends ChangeNotifier {
     }
     return (imported, skipped);
   }
-}
-
-/// Kurzform für die Anzeige von Mengen in der Einkaufsliste
-String shopAmount(double? amount, String unit, String decimal) =>
-    amount == null ? unit : '${formatAmount(amount, unit, decimal: decimal)} $unit'.trim();
-
-/// Erkennt das Bildformat an den ersten Bytes; null, wenn es kein Bild ist.
-String? imageFormat(List<int> b) {
-  bool at(int i, List<int> sig) {
-    if (b.length < i + sig.length) return false;
-    for (var k = 0; k < sig.length; k++) {
-      if (b[i + k] != sig[k]) return false;
-    }
-    return true;
-  }
-
-  if (at(0, [0xFF, 0xD8, 0xFF])) return 'jpeg';
-  if (at(0, [0x89, 0x50, 0x4E, 0x47])) return 'png';
-  if (at(0, [0x47, 0x49, 0x46, 0x38])) return 'gif';
-  if (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])) return 'webp';
-  if (at(4, [0x66, 0x74, 0x79, 0x70]) && (at(8, 'avif'.codeUnits) || at(8, 'avis'.codeUnits))) return 'avif';
-  return null;
 }

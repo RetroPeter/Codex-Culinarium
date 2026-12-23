@@ -182,8 +182,9 @@ pub async fn import(
         }
         match recipe.validate(&state.cfg.images_dir()) {
             Ok(r) => {
-                crate::recipes::insert(&state.db, Some(user.id), &r, &crate::sync::new_uid())
-                    .await?;
+                let mut tx = crate::sync::write_tx(&state.db).await?;
+                crate::recipes::insert(&mut tx, user.id, &r, &crate::sync::new_uid()).await?;
+                tx.commit().await?;
                 result.imported += 1;
             }
             Err(_) => result.skipped += 1,

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:codex_culinarium/data/kitchen.dart';
+import 'package:codex_culinarium/data/page_import.dart';
 import 'package:codex_culinarium/data/recipe_parser.dart';
 
 void main() {

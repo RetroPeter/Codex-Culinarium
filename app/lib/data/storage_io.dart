@@ -24,6 +24,9 @@ class LocalFiles {
 
   Future<String?> readDb() async => await _db.exists() ? _db.readAsString() : null;
 
+  /// Kopie einer beschädigten Datei beiseitelegen, bevor sie überschrieben wird
+  Future<void> keepDamagedDb() => _db.copy('${_dir.path}/daten-defekt-${DateTime.now().millisecondsSinceEpoch}.json');
+
   /// Erst in eine Kopie schreiben, dann ersetzen: ein Absturz hinterlässt nie eine halbe Datei
   Future<void> writeDb(String json) async {
     final part = File('${_db.path}.part');
