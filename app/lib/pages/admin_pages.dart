@@ -4,7 +4,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../core/app_settings.dart' show withScheme;
+import '../core/address.dart';
+import '../core/api.dart';
 import '../core/download.dart';
 import '../core/models.dart';
 import '../core/scope.dart';
@@ -67,11 +68,36 @@ class _GoodsListPageState extends State<GoodsListPage> {
   /// Speichern und prüfen, ob die Liste erreichbar ist
   Future<void> _save() async {
     final l = L.of(context);
+    if (_url.text.trim().isNotEmpty && !httpAllowed(withScheme(_url.text))) {
+      setState(() => _result = l.errHttpsRequired);
+      return;
+    }
     setState(() {
       _busy = true;
       _result = null;
     });
-    await context.settings.setGoods(url: _url.text, code: _code.text, author: _author.text);
+    // Im Browser probiert der Server die Adresse aus, in der App das Gerät
+    var url = _url.text.trim();
+    if (url.isNotEmpty) {
+      try {
+        url = kIsWeb
+            ? (await context.session.repo.updateMe(goodslistUrl: url)).goodslistUrl ?? ''
+            : await findServer(url, '/info');
+      } on ApiException catch (e) {
+        if (!mounted) return;
+        if (e.code != 'network') {
+          setState(() {
+            _busy = false;
+            _result = errorText(context, e);
+          });
+          return;
+        }
+        // Gerade nicht erreichbar: trotzdem speichern, die Zutaten werden nachgeschickt
+        url = withScheme(url);
+      }
+      if (!mounted) return;
+    }
+    await context.settings.setGoods(url: url, code: _code.text, author: _author.text);
     String result;
     try {
       if (kIsWeb) {
@@ -86,8 +112,9 @@ class _GoodsListPageState extends State<GoodsListPage> {
             connectTimeout: const Duration(seconds: 5),
             receiveTimeout: const Duration(seconds: 8),
             headers: {'X-GoodsList-List': _code.text.trim()},
+            followRedirects: false,
           ),
-        ).get<Map<String, dynamic>>('${withScheme(_url.text)}/list');
+        ).get<Map<String, dynamic>>('$url/list');
         result = l.goodslistOk(r.data?['name'] as String? ?? l.goodslistUnnamed);
       }
       if (mounted) {

@@ -123,6 +123,9 @@ Jeder Benutzer trägt seine eigene Liste ein.
 
 - Den Port 4040 **nicht direkt ins Internet** freigeben. Für unterwegs ein VPN nutzen
   oder einen Reverse-Proxy mit HTTPS.
+- **http nur lokal:** Ihren Server und GoodsList erreicht die App unverschlüsselt per http
+  nur im lokalen Netz und per VPN (private IP-Adressen, `nas.local`, `nas.lan` …). Alle
+  anderen Adressen brauchen https. Ohne Angabe probiert sie zuerst https, dann http.
 - Der Container läuft ohne Root-Rechte, mit schreibgeschütztem Dateisystem und ohne
   Sonderrechte.
 - **Anmeldeschutz:** Nach 10 Fehlversuchen in 15 Minuten ist der Absender 15 Minuten
@@ -141,14 +144,17 @@ Jeder Benutzer trägt seine eigene Liste ein.
 
 **Die App** speichert Rezepte, Fotos, Plan und Einstellungen auf dem Gerät. Sie spricht
 nur mit deinem eigenen Server, deinem GoodsList-Server und mit Rezeptseiten, deren Link
-du zum Import eingibst. Fotos für „Aus einem Foto“ liest das Gerät selbst; sie werden nicht
-gespeichert oder übertragen. Keine Werbung, keine Nutzungsanalyse, keine Absturzberichte.
+du zum Import eingibst. Fotos für „Aus einem Foto“ liest das Gerät selbst; sie werden
+weder ins Rezept übernommen noch übertragen. Keine Werbung, keine Nutzungsanalyse, keine Absturzberichte.
 
 **Der Server** sammelt keine Daten für Dritte. Nach außen geht nur der Abruf einer
 Rezeptseite, wenn jemand in der Weboberfläche einen Link importiert, und die Weitergabe
 an GoodsList. Bei jeder Anmeldung und jedem Fehlversuch schreibt der Server Benutzername
 und IP-Adresse in sein Protokoll; die Einträge bleiben so lange, wie Docker das
 Container-Protokoll aufbewahrt.
+
+Vollständig: [Datenschutzerklärung](https://www.codexculinarium.de/datenschutz.html) und
+[Impressum](https://www.codexculinarium.de/impressum.html).
 
 ## Build (GitHub Actions)
 

@@ -20,6 +20,8 @@ String errorText(BuildContext context, Object e) {
     'already_exists' => l.errExists,
     'forbidden' => l.errForbidden,
     'invalid_url' => l.errInvalidUrl,
+    'https_required' => l.errHttpsRequired,
+    'certificate_untrusted' => l.errCertificate,
     'address_not_allowed' => l.errAddressNotAllowed,
     'unreachable' || 'page_error' => l.errPageUnreachable,
     'no_recipe_found' || 'not_a_page' => l.errNoRecipe,
@@ -37,6 +39,13 @@ String errorText(BuildContext context, Object e) {
     _ => l.errUnknown(code),
   };
 }
+
+/// Warum der letzte Abgleich scheiterte
+String syncErrorText(L l, String? code) => switch (code) {
+  'https_required' => l.errHttpsRequired,
+  'certificate_untrusted' => l.errCertificate,
+  _ => l.syncError(code ?? ''),
+};
 
 void showMessage(BuildContext context, String text) {
   ScaffoldMessenger.of(context)

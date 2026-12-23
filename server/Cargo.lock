@@ -426,7 +426,7 @@ dependencies = [
 
 [[package]]
 name = "culinarium-server"
-version = "1.0.9"
+version = "1.0.10"
 dependencies = [
  "argon2",
  "axum",

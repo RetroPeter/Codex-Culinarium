@@ -1,0 +1,87 @@
+/// Adressen von Server und GoodsList: http nur im lokalen Netz, sonst https.
+/// Dieselbe Regel steht im Server (`netguard::http_allowed`).
+library;
+
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+
+import 'api_exception.dart';
+
+/// Endungen, die es nur im eigenen Netz gibt (gleiche Liste wie bei GoodsList und Cartarium)
+const _localSuffixes = ['.local', '.lan', '.home.arpa', '.internal'];
+
+/// So lange darf eine Adresse beim Ausprobieren schweigen
+const _probeTime = Duration(seconds: 4);
+
+/// „192.168.178.30:8080“ → „http://192.168.178.30:8080“, „kochen.example.de“ → „https://kochen.example.de“.
+/// Eine angegebene Art bleibt stehen; Schrägstriche am Ende fallen weg.
+String withScheme(String raw) {
+  final t = raw.trim().replaceAll(RegExp(r'/+$'), '');
+  if (t.isEmpty || t.contains('://')) return t;
+  return httpAllowed('http://$t') ? 'http://$t' : 'https://$t';
+}
+
+/// Adressen zum Ausprobieren: ohne Angabe erst https, dann http (nur lokal); sonst wie eingegeben.
+List<String> serverCandidates(String raw) {
+  final t = raw.trim().replaceAll(RegExp(r'/+$'), '');
+  if (t.isEmpty) return [];
+  if (t.contains('://')) return [t];
+  return ['https://$t', if (httpAllowed('http://$t')) 'http://$t'];
+}
+
+/// Die erste Adresse, unter der [path] antwortet; eine einzige wird ohne Probe genommen.
+/// Ein ungültiges Zertifikat ist nie ein Grund, auf http auszuweichen.
+Future<String> findServer(String raw, String path) async {
+  final candidates = serverCandidates(raw);
+  if (candidates.isEmpty || (Uri.tryParse(candidates.first)?.host.isEmpty ?? true)) throw ApiException('invalid_url');
+  if (candidates.length == 1) return candidates.single;
+  for (final url in candidates) {
+    final dio = Dio(BaseOptions(connectTimeout: _probeTime, receiveTimeout: _probeTime, followRedirects: false));
+    try {
+      await dio.get<Object>('$url$path').timeout(_probeTime);
+      return url;
+    } on DioException catch (e) {
+      if (untrustedCertificate(e)) throw ApiException('certificate_untrusted');
+    } on TimeoutException {
+      // Keine Antwort: nächste Adresse
+    } finally {
+      dio.close(force: true);
+    }
+  }
+  throw ApiException('network');
+}
+
+/// Selbst ausgestellt, abgelaufen oder für einen anderen Namen
+bool untrustedCertificate(DioException e) =>
+    e.type == DioExceptionType.badCertificate || '${e.error}'.contains('CERTIFICATE_VERIFY_FAILED');
+
+/// https immer, http nur zu Adressen im lokalen Netz
+bool httpAllowed(String url) {
+  final u = Uri.tryParse(url);
+  if (u == null || u.host.isEmpty) return false;
+  return u.scheme == 'https' || (u.scheme == 'http' && isLocalHost(u.host));
+}
+
+/// Heimnetz, VPN-Bereiche, eigener Rechner und lokale Namen. Fragt nie das DNS.
+bool isLocalHost(String raw) {
+  final host = raw.toLowerCase().replaceAll(RegExp(r'\.$'), '');
+  if (host.contains(':')) {
+    if (host == '::1') return true;
+    final first = int.tryParse(host.split(':').first, radix: 16) ?? 0;
+    return (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80;
+  }
+  final parts = host.split('.');
+  // Beginnt der letzte Teil mit einer Ziffer, ist es eine IP-Adresse (auch in Kurzform wie 134744072)
+  if (parts.last.startsWith(RegExp('[0-9]'))) {
+    final n = [for (final p in parts) RegExp(r'^(0|[1-9]\d{0,2})$').hasMatch(p) ? int.parse(p) : 256];
+    if (n.length != 4 || n.any((v) => v > 255)) return false;
+    return n[0] == 10 ||
+        n[0] == 127 ||
+        (n[0] == 172 && n[1] >= 16 && n[1] <= 31) ||
+        (n[0] == 192 && n[1] == 168) ||
+        (n[0] == 169 && n[1] == 254) ||
+        (n[0] == 100 && n[1] >= 64 && n[1] <= 127);
+  }
+  return host.isNotEmpty && (parts.length == 1 || _localSuffixes.any((s) => '.$host'.endsWith(s)));
+}

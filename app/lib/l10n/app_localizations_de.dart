@@ -76,7 +76,7 @@ class LDe extends L {
 
   @override
   String get serverIntro =>
-      'Gib die Adresse deines Codex Culinarium-Servers ein.';
+      'Gib die Adresse deines Codex Culinarium-Servers ein. Ohne http(s):// probiert die App zuerst https, dann http (http nur im Heimnetz und per VPN).';
 
   @override
   String get serverAddress => 'Serveradresse';
@@ -164,6 +164,14 @@ class LDe extends L {
 
   @override
   String get errInvalidUrl => 'Das ist keine gültige Adresse.';
+
+  @override
+  String get errHttpsRequired =>
+      'Unverschlüsseltes http geht nur im lokalen Netz. Nimm https oder verbinde dich per VPN und nutze die lokale Adresse.';
+
+  @override
+  String get errCertificate =>
+      'Das Zertifikat dieses Servers ist nicht vertrauenswürdig. Zur Sicherheit weicht die App dann nicht auf http aus.';
 
   @override
   String get errAddressNotAllowed =>
@@ -969,19 +977,39 @@ class LDe extends L {
 
   @override
   String get privacy1 =>
-      'Die App spricht nur mit deinem eigenen Server. Sie enthält keine Werbung, keine Nutzungsanalyse und keine Absturzberichte.';
+      'Die App arbeitet auf deinem Gerät und spricht nur mit Adressen, die du selbst angibst: deinem Server, deinem GoodsList-Server und den Rezeptseiten, die du importierst. Sie überträgt keine Daten an den Entwickler und enthält keine Werbung, keine Analyse und keine Absturzberichte. Deinen Server und GoodsList erreicht sie unverschlüsselt per http nur im lokalen Netz, sonst nur per https.';
 
   @override
   String get privacy2 =>
-      'Auf dem Gerät speichert sie deine Anmeldung und deine Einstellungen.';
+      'Auf dem Gerät liegen Rezepte, Fotos, Wochenplan, Timer und Einstellungen, die Anmeldung im geschützten Speicher des Systems. Fotos zu einem Rezept gehen nur an deinen Server. Den Text auf einer fotografierten Rezeptseite erkennt das Gerät selbst; dieses Foto wird nicht übertragen.';
+
+  @override
+  String get privacyWeb =>
+      'Im Browser kommen alle Rezepte vom Server. Anmeldung, Konto, Einstellungen, abgehakte Zutaten und Timer liegen im lokalen Speicher deines Browsers. Es gibt keine Cookies, keine Werbung und keine Analyse.';
 
   @override
   String get privacy3 =>
-      'Der Server sendet nur auf deine ausdrückliche Aktion etwas nach außen: Der Import ruft die angegebene Rezeptseite und ihr Foto ab, „Einkaufen“ schickt die gewählten Zutaten an den eingestellten GoodsList-Server.';
+      'Für die Daten auf dem Server ist sein Betreiber verantwortlich, in der Regel du selbst. Der Server sendet nur auf deine Aktion etwas nach außen: Der Import in der Weboberfläche ruft die angegebene Rezeptseite und ihr Foto ab, „Einkaufen“ schickt die gewählten Zutaten an den eingestellten GoodsList-Server.';
 
   @override
   String get privacy4 =>
       'Bei jeder Anmeldung und jedem Fehlversuch schreibt der Server Benutzername und IP-Adresse in sein Protokoll. Die Einträge bleiben so lange, wie Docker das Container-Protokoll aufbewahrt.';
+
+  @override
+  String get privacyFull => 'Vollständige Datenschutzerklärung';
+
+  @override
+  String get imprintTitle => 'Impressum';
+
+  @override
+  String get imprintProvider =>
+      'Anbieter der Software und verantwortlich für den Inhalt';
+
+  @override
+  String get imprintCountry => 'Deutschland';
+
+  @override
+  String get imprintFull => 'Impressum auf der Website';
 
   @override
   String get errConflict => 'Das Rezept wurde inzwischen woanders geändert.';

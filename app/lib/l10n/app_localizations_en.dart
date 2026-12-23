@@ -76,7 +76,7 @@ class LEn extends L {
 
   @override
   String get serverIntro =>
-      'Enter the address of your Codex Culinarium server.';
+      'Enter the address of your Codex Culinarium server. Without http(s):// the app tries https first, then http (http only on your home network and via VPN).';
 
   @override
   String get serverAddress => 'Server address';
@@ -163,6 +163,14 @@ class LEn extends L {
 
   @override
   String get errInvalidUrl => 'That is not a valid address.';
+
+  @override
+  String get errHttpsRequired =>
+      'Unencrypted http only works on the local network. Use https, or connect via VPN and use the local address.';
+
+  @override
+  String get errCertificate =>
+      'The certificate of this server is not trusted. For safety, the app does not fall back to http in this case.';
 
   @override
   String get errAddressNotAllowed =>
@@ -964,19 +972,39 @@ class LEn extends L {
 
   @override
   String get privacy1 =>
-      'The app only talks to your own server. It contains no ads, no usage analytics and no crash reports.';
+      'The app works on your device and only talks to addresses you enter yourself: your server, your GoodsList server and the recipe pages you import. It sends no data to the developer and contains no advertising, no analytics and no crash reports. It reaches your server and GoodsList via unencrypted http only on the local network, otherwise only via https.';
 
   @override
   String get privacy2 =>
-      'On the device it stores your sign-in and your settings.';
+      'Recipes, photos, meal plan, timers and settings are kept on the device, the sign-in in the protected storage of the system. Photos of a recipe only go to your server. The text on a photographed recipe page is recognised by the device itself; that photo is not transmitted.';
+
+  @override
+  String get privacyWeb =>
+      'In the browser all recipes come from the server. Sign-in, account, settings, checked ingredients and timers are kept in your browser’s local storage. There are no cookies, no advertising and no analytics.';
 
   @override
   String get privacy3 =>
-      'The server only sends something outside on your explicit action: the import fetches the given recipe page and its photo, “Shopping” sends the chosen ingredients to the configured GoodsList server.';
+      'The operator of the server, usually you, is responsible for the data on it. The server only sends something out on your action: an import in the web interface fetches the given recipe page and its photo, “Shopping” sends the chosen ingredients to the configured GoodsList server.';
 
   @override
   String get privacy4 =>
       'At every sign-in and failed attempt the server writes username and IP address to its log. The entries stay as long as Docker keeps the container log.';
+
+  @override
+  String get privacyFull => 'Full privacy policy';
+
+  @override
+  String get imprintTitle => 'Legal notice';
+
+  @override
+  String get imprintProvider =>
+      'Provider of the software and responsible for the content';
+
+  @override
+  String get imprintCountry => 'Germany';
+
+  @override
+  String get imprintFull => 'Legal notice on the website';
 
   @override
   String get errConflict => 'The recipe was changed elsewhere in the meantime.';

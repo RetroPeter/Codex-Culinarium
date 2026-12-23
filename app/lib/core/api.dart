@@ -1,21 +1,12 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
-/// Ein Fehler des Servers: nur ein fester Code, die Oberfläche übersetzt ihn.
-class ApiException implements Exception {
-  ApiException(this.code, [this.status, this.data]);
+import 'address.dart';
+import 'api_exception.dart';
 
-  /// `network`, wenn der Server gar nicht antwortet
-  final String code;
-  final int? status;
-
-  /// Vollständige Antwort (z. B. die Serverfassung bei einem Konflikt)
-  final Map<String, dynamic>? data;
-
-  @override
-  String toString() => 'ApiException($code, $status)';
-}
+export 'api_exception.dart';
 
 /// Zugangsdaten nach Anmeldung oder Erneuerung.
 class Tokens {
@@ -36,11 +27,17 @@ class Api {
           baseUrl: '${baseUrl.replaceAll(RegExp(r'/+$'), '')}/api/v1',
           connectTimeout: const Duration(seconds: 10),
           receiveTimeout: const Duration(seconds: 90),
+          // Keine Umleitung von https auf http; die Anmeldung folgt ohnehin keiner
+          followRedirects: false,
         ),
       ) {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
+          // Im Browser kommt die App vom Server selbst, dort gibt es nichts zu prüfen
+          if (!kIsWeb && !httpAllowed(options.baseUrl)) {
+            return handler.reject(DioException(requestOptions: options, error: ApiException('https_required')));
+          }
           final access = _tokens?.access;
           if (access != null && options.extra['auth'] != false) {
             options.headers['Authorization'] = 'Bearer $access';
@@ -186,10 +183,12 @@ class Api {
       request<List<int>>('GET', path, query: query, type: ResponseType.bytes);
 
   static ApiException _toApiException(DioException e) {
+    if (e.error case final ApiException own) return own;
     final data = e.response?.data;
     if (data is Map && data['code'] is String) {
       return ApiException(data['code'] as String, e.response?.statusCode, Map<String, dynamic>.from(data));
     }
+    if (untrustedCertificate(e)) return ApiException('certificate_untrusted');
     if (e.response == null) return ApiException('network');
     return ApiException('http_${e.response!.statusCode}', e.response!.statusCode);
   }

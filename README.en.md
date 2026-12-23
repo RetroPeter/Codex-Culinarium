@@ -114,6 +114,10 @@ enters their own list.
 
 - Do **not** expose port 4040 directly to the internet. Use a VPN on the road, or a
   reverse proxy with HTTPS.
+- **http on the local network only:** the app reaches its server and GoodsList via
+  unencrypted http only on the local network and via VPN (private IP addresses,
+  `nas.local`, `nas.lan` …). All other addresses need https. Without a scheme it tries
+  https first, then http.
 - The container runs without root, with a read-only file system and no extra privileges.
 - **Login protection:** after 10 failed attempts within 15 minutes the sender is blocked
   for 15 minutes; an account itself only after 50 failed attempts within an hour.
@@ -131,13 +135,16 @@ enters their own list.
 
 **The app** stores recipes, photos, plan and settings on the device. It only talks to
 your own server, your GoodsList server and recipe pages whose link you enter for import.
-Photos for “From a photo” are read by the device itself; they are neither stored nor transmitted.
+Photos for “From a photo” are read by the device itself; they are neither added to the recipe nor transmitted.
 No ads, no usage analytics, no crash reports.
 
 **The server** collects no data for third parties. The only outgoing traffic is fetching
 a recipe page when someone imports a link in the web interface, and forwarding to
 GoodsList. On every login and failed attempt the server logs the user name and IP
 address; the entries stay as long as Docker keeps the container log.
+
+In full: [privacy policy](https://www.codexculinarium.de/en/privacy.html) and
+[legal notice](https://www.codexculinarium.de/en/legal.html).
 
 ## Build (GitHub Actions)
 

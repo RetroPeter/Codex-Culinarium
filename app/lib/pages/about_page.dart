@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -7,9 +8,10 @@ import '../l10n/app_localizations.dart';
 import '../theme/theme.dart';
 import '../widgets/logo.dart';
 
+const _site = 'https://www.codexculinarium.de';
 const _repo = 'https://github.com/RetroPeter/Codex-Culinarium';
 
-/// Über: Herkunft, Unterstützung, Lizenz, Zweckbestimmung und Datenschutz
+/// Über: Herkunft, Unterstützung, Lizenz, Zweckbestimmung, Datenschutz und Impressum
 /// (gleicher Aufbau wie bei den anderen Programmen von RetroPeter). Alles mittig.
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
@@ -19,6 +21,7 @@ class AboutPage extends StatelessWidget {
     final l = L.of(context);
     final p = context.pal;
     final session = context.session;
+    final german = l.localeName == 'de';
     final notes = [
       (l.aboutNote1Title, l.aboutNote1Text),
       (l.aboutNote2Title, l.aboutNote2Text),
@@ -97,11 +100,28 @@ class AboutPage extends StatelessWidget {
                 const Divider(height: 32),
                 Text(l.privacyTitle, style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 10),
-                for (final text in [l.privacy1, l.privacy2, l.privacy3, l.privacy4])
+                for (final text in [
+                  if (kIsWeb) l.privacyWeb else ...[l.privacy1, l.privacy2],
+                  l.privacy3,
+                  l.privacy4,
+                ])
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Text(text, style: body),
                   ),
+                _Links([(l.privacyFull, () => _open('$_site/${german ? 'datenschutz.html' : 'en/privacy.html'}'))]),
+                const Divider(height: 32),
+                Text(l.imprintTitle, style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 10),
+                Text(
+                  '${l.imprintProvider}:\n\nPeter Schäfer\nMartin-Luther-Straße 6\n72108 Rottenburg am Neckar\n${l.imprintCountry}',
+                  style: body,
+                ),
+                _Links([
+                  (german ? '0171 1406028' : '+49 171 1406028', () => _open('tel:+491711406028')),
+                  ('info@retropeter.de', () => _open('mailto:info@retropeter.de')),
+                ]),
+                _Links([(l.imprintFull, () => _open('$_site/${german ? 'impressum.html' : 'en/legal.html'}'))]),
               ],
             ),
           ),

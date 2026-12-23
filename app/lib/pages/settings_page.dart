@@ -146,15 +146,17 @@ class SettingsPage extends StatelessWidget {
                 _Card(
                   children: [
                     ListTile(
-                      leading: Builder(builder: (context) {
-                        final (icon, color) = syncLook(kitchen.syncState, p);
-                        return Icon(icon, color: color);
-                      }),
+                      leading: Builder(
+                        builder: (context) {
+                          final (icon, color) = syncLook(kitchen.syncState, p);
+                          return Icon(icon, color: color);
+                        },
+                      ),
                       title: Text(switch (kitchen.syncState) {
                         SyncState.idle => l.syncDone,
                         SyncState.running => l.syncRunning,
                         SyncState.offline => l.syncOffline,
-                        SyncState.error => l.syncError(kitchen.lastError ?? ''),
+                        SyncState.error => syncErrorText(l, kitchen.lastError),
                         SyncState.off => l.noServer,
                       }),
                       subtitle: kitchen.lastSync == null

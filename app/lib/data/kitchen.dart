@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../core/address.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
@@ -636,12 +637,14 @@ class Kitchen extends ChangeNotifier {
   }
 
   Future<(int, int)> _postGoods(GoodsTarget t, List<(String, String)> items) async {
+    if (!httpAllowed(t.url)) throw ApiException('https_required');
     final dio = Dio(
       BaseOptions(
         baseUrl: t.url.replaceAll(RegExp(r'/+$'), ''),
         connectTimeout: const Duration(seconds: 5),
         receiveTimeout: const Duration(seconds: 15),
         headers: {'X-GoodsList-List': t.code},
+        followRedirects: false,
       ),
     );
     var added = 0;

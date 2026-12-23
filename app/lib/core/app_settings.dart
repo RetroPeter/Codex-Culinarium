@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/kitchen.dart';
+import 'address.dart';
 import 'models.dart';
 import 'repository.dart';
 
@@ -234,11 +235,4 @@ class AppSettings extends ChangeNotifier {
     await _prefs.setBool(_wakelock, on);
     notifyListeners();
   }
-}
-
-/// „192.168.178.30:8080“ → „http://192.168.178.30:8080“
-String withScheme(String raw) {
-  final t = raw.trim().replaceAll(RegExp(r'/+$'), '');
-  if (t.isEmpty || t.contains('://')) return t;
-  return 'http://$t';
 }

@@ -83,6 +83,31 @@ pub fn private_nets() -> Vec<Net> {
     .collect()
 }
 
+/// Endungen, die es nur im eigenen Netz gibt (gleiche Liste wie bei GoodsList und Cartarium)
+const LOCAL_SUFFIXES: [&str; 4] = [".local", ".lan", ".home.arpa", ".internal"];
+
+/// https immer, http nur zu Adressen im lokalen Netz. Dieselbe Regel steht in der App
+/// (`core/address.dart`). Fragt nie das DNS.
+pub fn http_allowed(value: &str) -> bool {
+    let Ok(url) = url::Url::parse(value) else {
+        return false;
+    };
+    match (url.scheme(), url.host()) {
+        ("https", Some(_)) => true,
+        ("http", Some(url::Host::Ipv4(ip))) => is_private(ip.into()),
+        ("http", Some(url::Host::Ipv6(ip))) => is_private(ip.into()),
+        ("http", Some(url::Host::Domain(name))) => {
+            let name = name.trim_end_matches('.');
+            !name.contains('.') || LOCAL_SUFFIXES.iter().any(|s| name.ends_with(s))
+        }
+        _ => false,
+    }
+}
+
+fn is_private(ip: IpAddr) -> bool {
+    private_nets().iter().any(|n| n.contains(ip))
+}
+
 /// Liste aus der Umgebungsvariable; „private“ steht für alle privaten Netze
 pub fn parse_list(s: &str) -> Result<Vec<Net>, String> {
     let mut out = Vec::new();
@@ -156,10 +181,7 @@ pub async fn middleware(State(state): State<AppState>, req: Request, next: Next)
         return next.run(req).await;
     }
     let (parts, body) = req.into_parts();
-    let allowed = state
-        .guard
-        .client(&parts)
-        .is_some_and(|ip| private_nets().iter().any(|n| n.contains(ip)));
+    let allowed = state.guard.client(&parts).is_some_and(is_private);
     if !allowed {
         return ApiError::new(StatusCode::FORBIDDEN, "network_not_allowed").into_response();
     }
@@ -170,6 +192,34 @@ pub async fn middleware(State(state): State<AppState>, req: Request, next: Next)
 mod tests {
     use super::*;
     use axum::http::Request;
+
+    #[test]
+    fn http_nur_im_lokalen_netz() {
+        for h in [
+            "192.168.178.30:8080",
+            "10.0.0.5",
+            "100.64.0.1",
+            "127.0.0.1:1",
+            "diskstation",
+            "nas.lan",
+            "nas.local:8080",
+            "[fd00::1]:8080",
+        ] {
+            assert!(http_allowed(&format!("http://{h}")), "{h}");
+        }
+        for h in [
+            "liste.example.de",
+            "8.8.8.8",
+            "134744072",
+            "172.32.0.1",
+            "[2001:db8::1]",
+            "nas.fritz.box",
+            "192.168.1.1.example.de",
+        ] {
+            assert!(!http_allowed(&format!("http://{h}")), "{h}");
+            assert!(http_allowed(&format!("https://{h}")), "{h}");
+        }
+    }
 
     fn parts(peer: &str, forwarded: &[&str]) -> Parts {
         let mut b = Request::builder();

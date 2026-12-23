@@ -4,11 +4,15 @@
 
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiResult};
+use crate::netguard::http_allowed;
+use crate::routes::admin::valid_http_url;
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
+use std::error::Error;
+use std::time::Duration;
 
 /// Grenzen von GoodsList
 const MAX_TEXT: usize = 200;
@@ -21,6 +25,55 @@ struct Target {
     code: String,
 }
 
+/// So lange darf https beim Ausprobieren schweigen
+const PROBE_TIME: Duration = Duration::from_secs(4);
+
+/// Prüft eine eingegebene GoodsList-Adresse. Ohne http(s):// gilt https; im lokalen Netz nur,
+/// wenn dort https antwortet, sonst http. Ein ungültiges Zertifikat ist nie ein Grund für http.
+pub async fn find_server(state: &AppState, raw: &str) -> ApiResult<String> {
+    let t = raw.trim().trim_end_matches('/');
+    if t.is_empty() {
+        return Ok(String::new());
+    }
+    let typed = t.contains("://");
+    let url = if typed {
+        t.to_owned()
+    } else {
+        format!("https://{t}")
+    };
+    if !valid_http_url(&url) {
+        return Err(ApiError::bad_request("invalid_url"));
+    }
+    if typed {
+        return if http_allowed(&url) {
+            Ok(url)
+        } else {
+            Err(ApiError::bad_request("https_required"))
+        };
+    }
+    let http = format!("http://{t}");
+    if !http_allowed(&http) {
+        return Ok(url);
+    }
+    let answer = state
+        .http
+        .get(format!("{url}/info"))
+        .timeout(PROBE_TIME)
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status);
+    match answer {
+        Ok(_) => Ok(url),
+        Err(e) if untrusted_certificate(&e) => Err(ApiError::bad_request("certificate_untrusted")),
+        Err(_) => Ok(http),
+    }
+}
+
+fn untrusted_certificate(e: &reqwest::Error) -> bool {
+    std::iter::successors(e.source(), |e| (*e).source())
+        .any(|e| e.to_string().contains("certificate"))
+}
+
 /// GoodsList des Benutzers: Adresse und Liste aus seinen persönlichen Einstellungen
 async fn target(state: &AppState, user: i64) -> ApiResult<Target> {
     let (url, code): (Option<String>, Option<String>) =
@@ -29,6 +82,10 @@ async fn target(state: &AppState, user: i64) -> ApiResult<Target> {
             .fetch_one(&state.db)
             .await?;
     match (url, code) {
+        // Vor 1.0.10 ließ sich auch eine http-Adresse im Internet speichern
+        (Some(base), Some(_)) if !base.is_empty() && !http_allowed(&base) => {
+            Err(ApiError::bad_request("https_required"))
+        }
         (Some(base), Some(code)) if !base.is_empty() && !code.is_empty() => Ok(Target {
             base: base.trim_end_matches('/').to_owned(),
             code,

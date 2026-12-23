@@ -73,18 +73,10 @@ pub async fn update_me(
     if let Some(c) = code {
         check_list_code(c)?;
     }
-    let url = req
-        .goodslist_url
-        .as_deref()
-        .map(crate::routes::admin::with_scheme)
-        .map(|u| {
-            if u.is_empty() || crate::routes::admin::valid_http_url(&u) {
-                Ok(u)
-            } else {
-                Err(ApiError::bad_request("invalid_url"))
-            }
-        })
-        .transpose()?;
+    let url = match req.goodslist_url.as_deref() {
+        Some(raw) => Some(crate::routes::shopping::find_server(&state, raw).await?),
+        None => None,
+    };
     let author = req
         .goodslist_author
         .as_deref()

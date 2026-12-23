@@ -24,12 +24,12 @@
 		<string>en</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Codex Culinarium uses the camera only when you take a photo of a dish for a recipe.</string>
+	<string>Codex Culinarium uses the camera only when you take a photo for a recipe or of a recipe page to read its text.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Codex Culinarium only opens photos you choose for a recipe.</string>
+	<string>Codex Culinarium only opens photos you choose for a recipe or to read a recipe from them.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoads</key>
+		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>CFBundlePackageType</key>

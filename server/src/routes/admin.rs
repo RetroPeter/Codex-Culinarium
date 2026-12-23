@@ -27,23 +27,12 @@ pub async fn audit(db: &SqlitePool, user_id: i64, action: &str, detail: impl AsR
     }
 }
 
-/// „192.168.178.30:8080“ → „http://192.168.178.30:8080“; Schrägstriche am Ende fallen weg.
-pub fn with_scheme(raw: &str) -> String {
-    let t = raw.trim().trim_end_matches('/');
-    if t.is_empty() || t.contains("://") {
-        t.to_owned()
-    } else {
-        format!("http://{t}")
-    }
-}
-
 /// http(s)-Adresse ohne Zugangsdaten
 pub fn valid_http_url(value: &str) -> bool {
     url::Url::parse(value).is_ok_and(|u| {
         matches!(u.scheme(), "http" | "https") && u.username().is_empty() && u.host().is_some()
     })
 }
-
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct AuditEntry {

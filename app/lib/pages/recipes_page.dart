@@ -484,7 +484,7 @@ class SyncButton extends StatelessWidget {
           SyncState.running => l.syncRunning,
           SyncState.idle => l.syncDone,
           SyncState.offline => l.syncOffline,
-          SyncState.error => l.syncError(k.lastError ?? ''),
+          SyncState.error => syncErrorText(l, k.lastError),
         };
         if (k.syncState == SyncState.off) return const SizedBox.shrink();
         return IconButton(
@@ -496,7 +496,7 @@ class SyncButton extends StatelessWidget {
               showMessage(context, switch (k.syncState) {
                 SyncState.idle => l.syncDone,
                 SyncState.offline => l.syncOffline,
-                _ => l.syncError(k.lastError ?? ''),
+                _ => syncErrorText(l, k.lastError),
               });
             }
           },

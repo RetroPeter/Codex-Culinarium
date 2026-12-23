@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'address.dart';
 import 'api.dart';
 import 'models.dart';
 import 'repository.dart';
@@ -62,8 +63,8 @@ class Session extends ChangeNotifier {
     try {
       await refreshAccount();
     } on ApiException catch (e) {
-      // Ohne Netz oder bei Serverfehler: mit der gespeicherten Anmeldung weiterarbeiten
-      if (e.code == 'network' || (e.status ?? 0) >= 500) {
+      // Ohne Antwort (kein Netz, http gesperrt, Zertifikat) oder bei Serverfehler: mit der gespeicherten Anmeldung weiterarbeiten
+      if ((e.status ?? 500) >= 500) {
         final raw = _prefs.getString(_lastUserKey);
         if (raw != null) _user = User.fromJson(jsonDecode(raw) as Json);
         unreachable = true;
@@ -111,7 +112,7 @@ class Session extends ChangeNotifier {
 
   /// Prüft eine Server-Adresse und merkt sie sich.
   Future<SystemInfo> connect(String url) async {
-    final normalized = normalizeServerUrl(url);
+    final normalized = fixedServer ? url : await findServer(url, '/api/v1/system');
     _connectTo(normalized);
     _system = SystemInfo.fromJson(await api.request<Json>('GET', '/system', auth: false));
     if (!fixedServer) await _prefs.setString(_serverKey, normalized);
@@ -174,11 +175,4 @@ class Session extends ChangeNotifier {
   }
 
   static String get _device => kIsWeb ? 'Browser' : defaultTargetPlatform.name;
-}
-
-/// `192.168.1.5:4040` → `http://192.168.1.5:4040`; Schrägstriche am Ende fallen weg.
-String normalizeServerUrl(String input) {
-  var url = input.trim().replaceAll(RegExp(r'/+$'), '');
-  if (!url.contains('://')) url = 'http://$url';
-  return url;
 }
