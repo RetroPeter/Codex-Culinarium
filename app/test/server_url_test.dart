@@ -1,6 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:codex_culinarium/core/address.dart';
+import 'package:codex_culinarium/core/server_url.dart';
 import 'package:codex_culinarium/core/api.dart';
 import 'package:codex_culinarium/data/kitchen.dart';
 import 'package:codex_culinarium/data/shopping.dart';
@@ -8,25 +9,58 @@ import 'package:codex_culinarium/data/storage_io.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('Gemeinsame Testadressen (in allen Projekten dieselbe Datei)', () {
+    final list = jsonDecode(File('../testdata/server-addresses.json').readAsStringSync()) as Map<String, dynamic>;
+    for (final Map<String, dynamic> c in list['hosts'] as List) {
+      expect(isLocalHost(c['host'] as String), c['local'], reason: 'host "${c['host']}"');
+    }
+    for (final Map<String, dynamic> c in list['urls'] as List) {
+      expect(serverAllowed(c['url'] as String), c['allowed'], reason: 'url "${c['url']}"');
+    }
+    for (final Map<String, dynamic> c in list['candidates'] as List) {
+      expect(serverCandidates(c['input'] as String), c['urls'], reason: 'input "${c['input']}"');
+    }
+  });
+
   test('http nur im lokalen Netz', () {
     for (final h in [
-      '192.168.178.30:4040', '10.0.0.5', '172.16.0.1', '172.31.255.1', '100.64.0.1:4040', '127.0.0.1:4040',
-      '169.254.1.1', 'localhost:4040', 'diskstation', 'diskstation.local:4040', 'nas.internal',
+      '192.168.178.30:4040',
+      '10.0.0.5',
+      '172.16.0.1',
+      '172.31.255.1',
+      '100.64.0.1:4040',
+      '127.0.0.1:4040',
+      '169.254.1.1',
+      'localhost:4040',
+      'diskstation',
+      'diskstation.local:4040',
+      'nas.internal',
       'nas.lan', 'NAS.Home.Arpa', '[fd00::1]:4040', '[fe80::1]', '[::1]', //
     ]) {
-      expect(httpAllowed('http://$h'), isTrue, reason: h);
+      expect(serverAllowed('http://$h'), isTrue, reason: h);
       expect(withScheme(h), 'http://$h');
     }
     for (final h in [
-      'kochen.example.de', '8.8.8.8:4040', '172.32.0.1', '100.128.0.1', '192.169.0.1', '134744072', '0x08080808',
-      '8.2056', '[2001:db8::1]', 'nas.fritz.box', 'nas.home', '192.168.1.1.example.de', 'local.example.com', //
+      'kochen.example.de',
+      '8.8.8.8:4040',
+      '172.32.0.1',
+      '100.128.0.1',
+      '192.169.0.1',
+      '134744072',
+      '0x08080808',
+      '8.2056',
+      '[2001:db8::1]',
+      'nas.fritz.box',
+      'nas.home',
+      '192.168.1.1.example.de',
+      'local.example.com', //
     ]) {
-      expect(httpAllowed('http://$h'), isFalse, reason: h);
-      expect(httpAllowed('https://$h'), isTrue, reason: h);
+      expect(serverAllowed('http://$h'), isFalse, reason: h);
+      expect(serverAllowed('https://$h'), isTrue, reason: h);
       expect(withScheme(h), 'https://$h');
     }
-    expect(httpAllowed('http://192.168.1.5@example.de'), isFalse);
-    expect(httpAllowed('ftp://192.168.1.5'), isFalse);
+    expect(serverAllowed('http://192.168.1.5@example.de'), isFalse);
+    expect(serverAllowed('ftp://192.168.1.5'), isFalse);
     expect(withScheme(' http://192.168.1.5:4040/ '), 'http://192.168.1.5:4040');
   });
 
@@ -45,7 +79,15 @@ void main() {
     // Selbst ausgestelltes Zertifikat: kein Ausweichen auf http
     final dir = await Directory.systemTemp.createTemp('zert');
     final made = await Process.run('openssl', [
-      'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=nas', //
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-days',
+      '2',
+      '-subj',
+      '/CN=nas', //
       '-keyout', '${dir.path}/k.pem', '-out', '${dir.path}/c.pem',
     ]);
     expect(made.exitCode, 0);

@@ -416,6 +416,11 @@ class RecipeDraft {
 /// Mahlzeiten des Wochenplans in ihrer Reihenfolge
 enum Meal { breakfast, lunch, dinner, snack }
 
+/// Längengrenzen des Servers für Eingaben, die er sonst erst beim Abgleich ablehnte
+const maxCategoryLength = 60;
+const maxTagLength = 40;
+const maxPlanNoteLength = 300;
+
 class PlanEntry {
   const PlanEntry({
     required this.id,

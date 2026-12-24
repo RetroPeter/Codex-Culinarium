@@ -519,7 +519,12 @@ class _EditorPageState extends State<EditorPage> {
                       tooltip: l.newCategory,
                       icon: const Icon(Icons.create_new_folder_outlined),
                       onPressed: () async {
-                        final name = await askText(context, title: l.newCategory, ok: l.add);
+                        final name = await askText(
+                          context,
+                          title: l.newCategory,
+                          maxLength: maxCategoryLength,
+                          ok: l.add,
+                        );
                         if (name != null) {
                           setState(() {
                             _category = name;

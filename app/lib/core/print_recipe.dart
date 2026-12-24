@@ -31,6 +31,7 @@ Future<Uint8List> recipePdf(Recipe r, {required Kitchen kitchen, required L l, d
   final serif = PrintFont(await rootBundle.load('assets/fonts/Fraunces-600.ttf'));
   final sans = PrintFont(await rootBundle.load('assets/fonts/InstrumentSans-400.ttf'));
   final bold = PrintFont(await rootBundle.load('assets/fonts/InstrumentSans-600.ttf'));
+  final logo = await rootBundle.loadString('assets/logo/querlogo.svg');
   final photo = r.image == null ? null : await kitchen.imageBytes(r.image!);
 
   const ink = PdfColor.fromInt(0xFF16324F);
@@ -105,11 +106,9 @@ Future<Uint8List> recipePdf(Recipe r, {required Kitchen kitchen, required L l, d
       margin: const pw.EdgeInsets.fromLTRB(48, 44, 48, 44),
       footer: (ctx) => pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: pw.CrossAxisAlignment.end,
         children: [
-          pw.Text(
-            'Codex Culinarium',
-            style: pw.TextStyle(font: serif, fontSize: 8, color: muted),
-          ),
+          pw.SvgImage(svg: logo, height: 22),
           if (ctx.pagesCount > 1)
             pw.Text('${ctx.pageNumber} / ${ctx.pagesCount}', style: const pw.TextStyle(fontSize: 8, color: muted)),
         ],

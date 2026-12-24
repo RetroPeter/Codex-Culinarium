@@ -1639,7 +1639,7 @@ abstract class L {
   /// No description provided for @restoreText.
   ///
   /// In de, this message translates to:
-  /// **'Beim nächsten Neustart des Servers ersetzt sie den jetzigen Stand. Der jetzige Stand wird vorher selbst gesichert.'**
+  /// **'Beim nächsten Neustart des Servers ersetzt sie den jetzigen Stand. Der jetzige Stand wird vorher selbst gesichert. Alle Geräte übernehmen die Sicherung ganz: Was seitdem dazukam oder noch nicht abgeglichen ist, entfällt.'**
   String get restoreText;
 
   /// No description provided for @backupNightly.

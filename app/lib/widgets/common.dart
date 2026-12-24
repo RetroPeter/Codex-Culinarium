@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/api.dart';
 import '../core/scope.dart';
@@ -240,12 +241,14 @@ Future<bool> confirm(
   return r == true;
 }
 
-/// Einzeiliges Eingabefeld im Dialog; liefert den Text oder null
+/// Einzeiliges Eingabefeld im Dialog; liefert den Text oder null. [maxLength] ist die Grenze des
+/// Servers: Mehr nimmt das Feld nicht an, sonst lehnte er die Eingabe später ab.
 Future<String?> askText(
   BuildContext context, {
   required String title,
   String initial = '',
   String? hint,
+  int? maxLength,
   required String ok,
 }) async {
   final c = TextEditingController(text: initial);
@@ -258,6 +261,7 @@ Future<String?> askText(
         controller: c,
         autofocus: true,
         decoration: InputDecoration(hintText: hint),
+        inputFormatters: [if (maxLength != null) LengthLimitingTextInputFormatter(maxLength)],
         onSubmitted: (v) => Navigator.pop(ctx, v),
       ),
       actions: [

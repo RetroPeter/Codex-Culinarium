@@ -156,7 +156,12 @@ pub async fn changes(
     tx.commit().await?;
     let mut recipes = Vec::with_capacity(ids.len());
     for id in ids {
-        recipes.push(recipes::load(&state.db, user.id, id).await?);
+        match recipes::load(&state.db, user.id, id).await {
+            Ok(recipe) => recipes.push(recipe),
+            // Gerade von einem anderen Gerät gelöscht: kommt beim nächsten Abgleich als gelöscht
+            Err(e) if e.status == StatusCode::NOT_FOUND => {}
+            Err(e) => return Err(e),
+        }
     }
     Ok(Json(Changes {
         seq,

@@ -457,7 +457,7 @@
   "restorePending": "Eine Sicherung wird beim nächsten Neustart zurückgespielt.",
   "restore": "Zurückspielen",
   "restoreQ": "Sicherung zurückspielen?",
-  "restoreText": "Beim nächsten Neustart des Servers ersetzt sie den jetzigen Stand. Der jetzige Stand wird vorher selbst gesichert.",
+  "restoreText": "Beim nächsten Neustart des Servers ersetzt sie den jetzigen Stand. Der jetzige Stand wird vorher selbst gesichert. Alle Geräte übernehmen die Sicherung ganz: Was seitdem dazukam oder noch nicht abgeglichen ist, entfällt.",
   "backupNightly": "Nächtlich",
   "backupChange": "Nach Änderung",
   "backupManual": "Von Hand",

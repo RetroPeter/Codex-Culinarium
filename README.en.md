@@ -130,7 +130,9 @@ actually responds.
   network.
 - The `data` folder holds the database and photos and belongs in your backup. The server
   also backs up the database every night to `data/backups`; restore via Settings → Server →
-  Backups.
+  Backups. After that the state of the backup applies on every device: the apps adopt it
+  completely at their next sync. Whatever was added since the backup, or had not been
+  synced yet, is dropped there too.
 
 ## Privacy
 

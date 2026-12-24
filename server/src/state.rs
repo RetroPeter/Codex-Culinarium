@@ -52,10 +52,22 @@ impl AppState {
             .pragma("temp_store", "memory")
             .busy_timeout(Duration::from_secs(5));
         let mut db = SqlitePool::connect_with(opts.clone()).await?;
-        if crate::backup::apply_pending(&db, &cfg).await? {
+        let restored = crate::backup::apply_pending(&db, &cfg).await?;
+        if restored {
             db = SqlitePool::connect_with(opts).await?;
         }
         sqlx::migrate!().run(&db).await?;
+        // Die Nummer der Datenbank bleibt, auch in ihren Sicherungen
+        sqlx::query("UPDATE sync_counter SET server_id = ? WHERE server_id = ''")
+            .bind(crate::sync::new_uid())
+            .execute(&db)
+            .await?;
+        // Nach dem Zurückspielen eine neue Kennung: Die Apps übernehmen dann den Stand des Servers ganz
+        sqlx::query("UPDATE sync_counter SET epoch = ? WHERE ? OR epoch = ''")
+            .bind(crate::sync::new_uid())
+            .bind(restored)
+            .execute(&db)
+            .await?;
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(20))

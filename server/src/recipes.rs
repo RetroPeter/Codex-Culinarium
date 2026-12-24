@@ -190,7 +190,8 @@ impl RecipeInput {
         {
             return bad("invalid_image");
         }
-        self.photos.dedup();
+        let mut seen = std::collections::HashSet::new();
+        self.photos.retain(|p| seen.insert(p.clone()));
         if self.photos.len() > MAX_PHOTOS
             || self
                 .photos

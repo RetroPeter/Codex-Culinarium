@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'address.dart';
+import 'server_url.dart';
 import 'api.dart';
 import 'models.dart';
 import 'repository.dart';

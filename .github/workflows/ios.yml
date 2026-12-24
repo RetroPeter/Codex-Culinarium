@@ -1,5 +1,5 @@
-name: iOS-App
-run-name: iOS-App ${{ github.ref_name }}
+name: Codex Culinarium iOS
+run-name: Version ${{ github.ref_name }} - Codex Culinarium iOS
 
 # Unsignierte IPA für iPhone und iPad; läuft bei jeder neuen Version (Tag vX.Y.Z).
 on:

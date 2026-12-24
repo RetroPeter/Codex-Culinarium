@@ -87,21 +87,40 @@ pub fn private_nets() -> Vec<Net> {
 const LOCAL_SUFFIXES: [&str; 4] = [".local", ".lan", ".home.arpa", ".internal"];
 
 /// https immer, http nur zu Adressen im lokalen Netz. Dieselbe Regel steht in der App
-/// (`core/address.dart`). Fragt nie das DNS.
+/// (`core/server_url.dart`) und in den anderen Projekten (`testdata/server-addresses.json`).
+/// Fragt nie das DNS.
 pub fn http_allowed(value: &str) -> bool {
     let Ok(url) = url::Url::parse(value) else {
         return false;
     };
     match (url.scheme(), url.host()) {
         ("https", Some(_)) => true,
-        ("http", Some(url::Host::Ipv4(ip))) => is_private(ip.into()),
-        ("http", Some(url::Host::Ipv6(ip))) => is_private(ip.into()),
+        // Nur in der üblichen Schreibweise: 2130706433 oder 0x7f.1 wären dieselbe Adresse in Verkleidung
+        ("http", Some(url::Host::Ipv4(ip))) => {
+            is_private(ip.into()) && typed_host(value) == ip.to_string()
+        }
+        ("http", Some(url::Host::Ipv6(ip))) => {
+            ip.to_ipv4_mapped().is_none() && is_private(ip.into())
+        }
         ("http", Some(url::Host::Domain(name))) => {
             let name = name.trim_end_matches('.');
-            !name.contains('.') || LOCAL_SUFFIXES.iter().any(|s| name.ends_with(s))
+            match name.contains('.') {
+                true => LOCAL_SUFFIXES.iter().any(|s| name.ends_with(s)),
+                false => name.starts_with(|c: char| c.is_ascii_alphabetic()),
+            }
         }
         _ => false,
     }
+}
+
+/// Der Rechnername, wie er in der Adresse steht (ohne Benutzer, Port und Pfad)
+fn typed_host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    host.split(':').next().unwrap_or_default()
 }
 
 fn is_private(ip: IpAddr) -> bool {
@@ -218,6 +237,21 @@ mod tests {
         ] {
             assert!(!http_allowed(&format!("http://{h}")), "{h}");
             assert!(http_allowed(&format!("https://{h}")), "{h}");
+        }
+    }
+
+    /// Dieselbe Datei liegt in allen Projekten; der Server prüft die Adressen mit Schema
+    #[test]
+    fn gemeinsame_testadressen() {
+        let list: serde_json::Value =
+            serde_json::from_str(include_str!("../../testdata/server-addresses.json")).unwrap();
+        for case in list["urls"].as_array().unwrap() {
+            let url = case["url"].as_str().unwrap();
+            assert_eq!(
+                http_allowed(url),
+                case["allowed"].as_bool().unwrap(),
+                "{url}"
+            );
         }
     }
 

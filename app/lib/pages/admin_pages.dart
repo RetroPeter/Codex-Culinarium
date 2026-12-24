@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../core/address.dart';
+import '../core/server_url.dart';
 import '../core/api.dart';
 import '../core/download.dart';
 import '../core/models.dart';
@@ -69,7 +69,7 @@ class _GoodsListPageState extends State<GoodsListPage> {
   /// Speichern und prüfen, ob die Liste erreichbar ist
   Future<void> _save() async {
     final l = L.of(context);
-    if (_url.text.trim().isNotEmpty && !httpAllowed(withScheme(_url.text))) {
+    if (_url.text.trim().isNotEmpty && !serverAllowed(withScheme(_url.text))) {
       setState(() => _result = l.errHttpsRequired);
       return;
     }
@@ -196,7 +196,7 @@ class CategoriesPage extends StatelessWidget {
           floatingActionButton: FloatingActionButton(
             tooltip: l.newCategory,
             onPressed: () async {
-              final name = await askText(context, title: l.newCategory, ok: l.add);
+              final name = await askText(context, title: l.newCategory, maxLength: maxCategoryLength, ok: l.add);
               if (name != null) kitchen.addCategory(name);
             },
             child: const Icon(Icons.add),
@@ -212,10 +212,6 @@ class CategoriesPage extends StatelessWidget {
                 final names = [...cats];
                 names.insert(to, names.removeAt(from));
                 kitchen.orderCategories(names);
-                // Gemeinsame Reihenfolge auch am Server (Weboberfläche, andere Geräte)
-                if (context.session.signedIn && context.session.user!.editor) {
-                  context.repo.orderCategoriesOnServer(names).catchError((_) {});
-                }
               },
               itemBuilder: (context, i) {
                 final c = cats[i];
@@ -231,7 +227,13 @@ class CategoriesPage extends StatelessWidget {
                         icon: const Icon(Icons.edit_outlined, size: 20),
                         tooltip: l.rename,
                         onPressed: () async {
-                          final name = await askText(context, title: l.rename, initial: c, ok: l.save);
+                          final name = await askText(
+                            context,
+                            title: l.rename,
+                            initial: c,
+                            maxLength: maxCategoryLength,
+                            ok: l.save,
+                          );
                           if (name != null && name != c) kitchen.renameCategory(c, name);
                         },
                       ),
@@ -295,7 +297,13 @@ class TagsPage extends StatelessWidget {
                       icon: const Icon(Icons.edit_outlined, size: 20),
                       tooltip: l.rename,
                       onPressed: () async {
-                        final name = await askText(context, title: l.rename, initial: t, ok: l.save);
+                        final name = await askText(
+                          context,
+                          title: l.rename,
+                          initial: t,
+                          maxLength: maxTagLength,
+                          ok: l.save,
+                        );
                         if (name != null && name != t) kitchen.renameTag(t, name);
                       },
                     ),

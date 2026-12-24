@@ -1,5 +1,5 @@
-name: Server-Image
-run-name: Server-Image ${{ github.ref_name }}
+name: Codex Culinarium Server
+run-name: Version ${{ github.ref_name }} - Codex Culinarium Server
 
 on:
   push:

@@ -887,7 +887,7 @@ class LEn extends L {
 
   @override
   String get restoreText =>
-      'At the next server restart it replaces the current state. The current state is backed up first.';
+      'At the next server restart it replaces the current state. The current state is backed up first. Every device adopts the backup completely: whatever was added since, or has not been synced yet, is dropped.';
 
   @override
   String get backupNightly => 'Nightly';

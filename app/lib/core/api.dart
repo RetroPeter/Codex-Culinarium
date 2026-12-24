@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
-import 'address.dart';
+import 'server_url.dart';
 import 'api_exception.dart';
 
 export 'api_exception.dart';
@@ -35,7 +35,7 @@ class Api {
       InterceptorsWrapper(
         onRequest: (options, handler) {
           // Im Browser kommt die App vom Server selbst, dort gibt es nichts zu prüfen
-          if (!kIsWeb && !httpAllowed(options.baseUrl)) {
+          if (!kIsWeb && !serverAllowed(options.baseUrl)) {
             return handler.reject(DioException(requestOptions: options, error: ApiException('https_required')));
           }
           final access = _tokens?.access;

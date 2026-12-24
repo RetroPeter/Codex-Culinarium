@@ -892,7 +892,7 @@ class LDe extends L {
 
   @override
   String get restoreText =>
-      'Beim nächsten Neustart des Servers ersetzt sie den jetzigen Stand. Der jetzige Stand wird vorher selbst gesichert.';
+      'Beim nächsten Neustart des Servers ersetzt sie den jetzigen Stand. Der jetzige Stand wird vorher selbst gesichert. Alle Geräte übernehmen die Sicherung ganz: Was seitdem dazukam oder noch nicht abgeglichen ist, entfällt.';
 
   @override
   String get backupNightly => 'Nächtlich';

@@ -257,7 +257,7 @@
   "restorePending": "A backup will be restored at the next restart.",
   "restore": "Restore",
   "restoreQ": "Restore backup?",
-  "restoreText": "At the next server restart it replaces the current state. The current state is backed up first.",
+  "restoreText": "At the next server restart it replaces the current state. The current state is backed up first. Every device adopts the backup completely: whatever was added since, or has not been synced yet, is dropped.",
   "backupNightly": "Nightly",
   "backupChange": "After change",
   "backupManual": "Manual",

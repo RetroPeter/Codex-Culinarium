@@ -4,7 +4,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 
-import '../core/address.dart';
+import '../core/server_url.dart';
 import '../core/api_exception.dart';
 import '../core/format.dart';
 import '../core/models.dart';
@@ -75,7 +75,7 @@ bool isGoodsList(Object? info) =>
 
 /// Läuft vor jeder Anfrage mit Listencode, damit der nie an einen fremden Server geht.
 Future<void> requireGoodsList(String url) async {
-  if (!httpAllowed(url)) throw ApiException('https_required');
+  if (!serverAllowed(url)) throw ApiException('https_required');
   final dio = Dio(BaseOptions(connectTimeout: probeTime, receiveTimeout: probeTime, followRedirects: false));
   try {
     final r = await dio.get<Object?>('$url/info').timeout(probeTime);

@@ -161,15 +161,31 @@ impl FromRequestParts<AppState> for CurrentUser {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> ApiResult<Self> {
         let token = bearer(&parts.headers).ok_or(ApiError::UNAUTHORIZED)?;
-        sqlx::query_as(
-            "SELECT u.id, u.is_admin, u.can_edit FROM sessions s JOIN users u ON u.id = s.user_id
+        #[derive(sqlx::FromRow)]
+        struct Row {
+            #[sqlx(flatten)]
+            user: CurrentUser,
+            first_use: bool,
+        }
+        let access = digest(token);
+        let row: Row = sqlx::query_as(
+            "SELECT u.id, u.is_admin, u.can_edit, s.previous_refresh_hash IS NOT NULL AS first_use
+             FROM sessions s JOIN users u ON u.id = s.user_id
              WHERE s.access_hash = ? AND s.access_expires > ?",
         )
-        .bind(digest(token))
+        .bind(&access)
         .bind(now())
         .fetch_optional(&state.db)
         .await?
-        .ok_or(ApiError::UNAUTHORIZED)
+        .ok_or(ApiError::UNAUTHORIZED)?;
+        if row.first_use {
+            // Die neuen Tokens sind angekommen: Das vorige Erneuerungstoken hat ausgedient
+            sqlx::query("UPDATE sessions SET previous_refresh_hash = NULL WHERE access_hash = ?")
+                .bind(&access)
+                .execute(&state.db)
+                .await?;
+        }
+        Ok(row.user)
     }
 }
 
@@ -305,15 +321,17 @@ pub struct RefreshRequest {
     pub refresh_token: String,
 }
 
-/// Tauscht beide Tokens aus; das alte Erneuerungstoken ist danach ungültig.
+/// Tauscht beide Tokens aus. Das alte Erneuerungstoken gilt nur weiter, bis die neuen zum
+/// ersten Mal benutzt werden: Geht die Antwort unterwegs verloren, kann die App es erneut versuchen.
 pub async fn refresh(
     State(state): State<AppState>,
     Json(req): Json<RefreshRequest>,
 ) -> ApiResult<Json<Tokens>> {
     let (access, refresh, t) = (random_token(), random_token(), now());
     let updated = sqlx::query(
-        "UPDATE sessions SET access_hash = ?, access_expires = ?, refresh_hash = ?, refresh_expires = ?
-         WHERE refresh_hash = ? AND refresh_expires > ?",
+        "UPDATE sessions SET access_hash = ?1, access_expires = ?2, refresh_hash = ?3, refresh_expires = ?4,
+                previous_refresh_hash = ?5
+         WHERE ?5 IN (refresh_hash, previous_refresh_hash) AND refresh_expires > ?6",
     )
     .bind(digest(&access))
     .bind(t + ACCESS_TTL)

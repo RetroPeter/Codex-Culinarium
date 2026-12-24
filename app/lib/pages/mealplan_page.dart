@@ -392,7 +392,13 @@ class _AddToDayState extends State<_AddToDay> {
               title: Text(l.addNote),
               subtitle: Text(l.addNoteHint),
               onTap: () async {
-                final note = await askText(context, title: l.addNote, hint: l.addNoteHint, ok: l.save);
+                final note = await askText(
+                  context,
+                  title: l.addNote,
+                  hint: l.addNoteHint,
+                  maxLength: maxPlanNoteLength,
+                  ok: l.save,
+                );
                 if (note != null) _save(note: note);
               },
             ),

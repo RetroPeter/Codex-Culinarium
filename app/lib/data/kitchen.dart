@@ -111,6 +111,14 @@ class Kitchen extends ChangeNotifier {
   final _outbox = <PendingShopping>[];
   int _seq = 0;
 
+  /// Feste Nummer der Datenbank des Servers und Kennung ihres Datenstands; die Kennung wechselt,
+  /// wenn dort eine Sicherung zurückgespielt wurde
+  String? _serverId;
+  String? _epoch;
+
+  /// Reihenfolge der Kategorien geändert, noch nicht beim Server
+  bool _orderDirty = false;
+
   /// Bis 1.0.10 blieb ein geändertes Foto auf dem Gerät hängen und mit ihm das ganze Rezept
   bool _findLostPhotos = false;
 
@@ -164,6 +172,9 @@ class Kitchen extends ChangeNotifier {
       final j = jsonDecode(raw) as Json;
       _seq = j['seq'] as int? ?? 0;
       _syncKey = j['sync_key'] as String?;
+      _serverId = j['server_id'] as String?;
+      _epoch = j['epoch'] as String?;
+      _orderDirty = j['order_dirty'] == true;
       each(j['recipes'], (e) {
         final s = _Stored.fromJson(e);
         _recipes[s.recipe.id] = s;
@@ -195,6 +206,9 @@ class Kitchen extends ChangeNotifier {
     'format': _findLostPhotos ? 1 : 2,
     'seq': _seq,
     'sync_key': _syncKey,
+    'server_id': _serverId,
+    'epoch': _epoch,
+    'order_dirty': _orderDirty,
     'recipes': [for (final s in _recipes.values) s.toJson()],
     'plan': [for (final s in _plan.values) s.toJson()],
     'conflicts': {
@@ -416,9 +430,11 @@ class Kitchen extends ChangeNotifier {
   static List<String> _applyCategory(List<String> names, ({String? from, String? to}) change) =>
       {for (final n in names) ?(n == change.from ? change.to : n), if (change.from == null) ?change.to}.toList();
 
+  /// Gilt für alle Geräte (Weboberfläche, andere Apps); ohne Verbindung bleibt sie vorgemerkt
   void orderCategories(List<String> names) {
     _categoryOrder = [...names, ..._categoryOrder.where((c) => !names.contains(c))];
-    _changed(sync: false);
+    _orderDirty = _syncKey != null && _canEdit;
+    _changed();
   }
 
   /// Umbenennen; gibt es den neuen Namen schon, werden beide zusammengeführt
@@ -601,7 +617,7 @@ class Kitchen extends ChangeNotifier {
 
   // ---------------------------------------------------------------- Abgleich
 
-  /// Verbindung zum Server (null = ohne Server). `key` = Server und Konto.
+  /// Verbindung zum Server (null = ohne Server). `key` = „Server|Konto“ (siehe `Session.syncKey`).
   void connect(Api? api, {String? key, bool canEdit = true}) {
     _api = api;
     _canEdit = canEdit;
@@ -611,27 +627,45 @@ class Kitchen extends ChangeNotifier {
       return;
     }
     if (key != _syncKey) {
-      // Anderer Server oder anderes Konto: alles Lokale gilt dort als neu
-      for (final s in _recipes.values) {
-        s
-          ..version = 0
-          ..dirty = !s.deleted
-          ..marksDirty = true
-          ..imageOnServer = false;
-      }
-      _recipes.removeWhere((_, s) => s.deleted);
-      for (final p in _plan.values) {
-        p.dirty = true;
-      }
-      _plan.removeWhere((_, p) => p.deleted);
-      _conflicts.clear();
-      _categoryChanges
-        ..clear()
-        ..addAll([for (final c in _categoryOrder) (from: null, to: c)]);
-      _seq = 0;
+      _localIsNew(otherAccount: key?.split('|').first == _syncKey?.split('|').first);
+      _serverId = null;
+      _epoch = null;
       _syncKey = key;
     }
     unawaited(sync());
+  }
+
+  /// Alles Lokale gilt beim Server als neu: anderer Server, anderes Konto oder eine neue Datenbank.
+  /// Nur Persönliches (Favorit, Bewertung, gekocht) bleibt beim alten Konto, wenn auf demselben
+  /// Server das Konto wechselt.
+  void _localIsNew({bool otherAccount = false}) {
+    for (final s in _recipes.values) {
+      if (otherAccount) {
+        s.recipe = s.recipe.copyWith(
+          favorite: false,
+          wantToCook: false,
+          rating: () => null,
+          cookedCount: 0,
+          lastCooked: () => null,
+        );
+      }
+      s
+        ..version = 0
+        ..dirty = !s.deleted
+        ..marksDirty = !otherAccount
+        ..imageOnServer = false;
+    }
+    _recipes.removeWhere((_, s) => s.deleted);
+    for (final p in _plan.values) {
+      p.dirty = true;
+    }
+    _plan.removeWhere((_, p) => p.deleted);
+    _conflicts.clear();
+    _categoryChanges
+      ..clear()
+      ..addAll([for (final c in _categoryOrder) (from: null, to: c)]);
+    _orderDirty = false;
+    _seq = 0;
   }
 
   Map<String, Conflict> get conflicts => {
@@ -707,6 +741,7 @@ class Kitchen extends ChangeNotifier {
     syncState = SyncState.running;
     notifyListeners();
     try {
+      await _followServer(api);
       await _pushImages(api);
       final refused = await _pushRecipes(api);
       // Erst danach: ein umbenanntes Rezept ist dann schon in der neuen Kategorie
@@ -729,6 +764,40 @@ class Kitchen extends ChangeNotifier {
     _changed(sync: false);
   }
 
+  /// Vor dem Hochladen: Ist es noch derselbe Datenstand? Hat der Server eine Sicherung
+  /// zurückgespielt, gilt sein Stand ganz: Was dieses Gerät noch nicht hochgeladen hat, verfällt,
+  /// und was der Server nicht mehr kennt, verschwindet auch hier. Eine andere Datenbank unter
+  /// derselben Adresse (Server neu aufgesetzt) ist dagegen wie ein anderer Server: Hier bleibt
+  /// alles und gilt dort als neu.
+  Future<void> _followServer(Api api) async {
+    final info = await api.get<Json>('/system');
+    // Server vor 1.6.0 nennen beides nicht
+    final (id, epoch) = (info['id'] as String?, info['sync_epoch'] as String?);
+    if (epoch == null || epoch == _epoch) return;
+    if (_epoch != null && id != _serverId) {
+      _localIsNew();
+    } else if (_epoch != null) {
+      _conflicts.clear();
+      _categoryChanges.clear();
+      _orderDirty = false;
+      _plan.clear();
+      for (final s in _recipes.values) {
+        s
+          ..version = 0
+          ..dirty = false
+          ..deleted = false
+          ..marksDirty = false
+          ..force = false;
+      }
+      _seq = 0;
+      await _pull(api);
+      // Was in diesem Augenblick geändert wurde, bleibt als neue Änderung stehen
+      _recipes.removeWhere((_, s) => s.version == 0 && !s.dirty);
+    }
+    _serverId = id;
+    _epoch = epoch;
+  }
+
   // Während eine Anfrage läuft, kann der Benutzer weiterarbeiten. Als erledigt gilt deshalb nur
   // genau die Fassung, die geschickt wurde; Neueres bleibt für den nächsten Abgleich vorgemerkt.
 
@@ -740,8 +809,13 @@ class Kitchen extends ChangeNotifier {
       for (final name in _photosOf(sent)) {
         final bytes = await _files.readImage(name);
         if (bytes == null) continue;
-        // Schon vorhandene nimmt der Server ohne Fehler an
-        await api.upload<void>('/images/$name', bytes, contentType: 'image/jpeg', method: 'PUT');
+        try {
+          // Schon vorhandene nimmt der Server ohne Fehler an
+          await api.upload<void>('/images/$name', bytes, contentType: 'image/jpeg', method: 'PUT');
+        } on ApiException catch (e) {
+          // Ein Foto, das der Server nicht nimmt, hält den Abgleich nicht auf; das Rezept meldet es
+          if (e.status != 400 && e.status != 413) rethrow;
+        }
       }
       s.imageOnServer = _samePhotos(s.recipe, sent);
     }
@@ -790,6 +864,8 @@ class Kitchen extends ChangeNotifier {
           }
         } else if (e.status == 400) {
           refused ??= '${e.code}: ${sent.name}';
+          // Der Server hat ein Foto nicht (mehr): beim nächsten Abgleich neu hochladen
+          if (e.code == 'invalid_image') s.imageOnServer = false;
         } else {
           rethrow;
         }
@@ -805,11 +881,18 @@ class Kitchen extends ChangeNotifier {
         await api.post<void>('/sync/category', {'from': c.from, 'to': c.to});
       } on ApiException catch (e) {
         // Server vor 1.0.11: gilt bis zu seinem Update nur auf diesem Gerät
-        if (e.status == 404) return;
+        if (e.status == 404) break;
         if (e.status != 400) rethrow;
       }
       _categoryChanges.remove(c);
     }
+    if (!_orderDirty) return;
+    final sent = _categoryOrder;
+    final ids = {
+      for (final c in await api.get<List<dynamic>>('/categories')) (c as Json)['name'] as String: c['id'] as int,
+    };
+    await api.put<void>('/categories', [for (final name in sent) ?ids[name]]);
+    _orderDirty = !identical(sent, _categoryOrder);
   }
 
   Future<void> _pushMarks(Api api) async {
@@ -884,6 +967,8 @@ class Kitchen extends ChangeNotifier {
         _conflicts[id] = (null, local.version);
       } else {
         _recipes.remove(id);
+        // Auch Plan-Einträge, die noch nicht beim Server sind: er nähme sie nie an
+        _plan.removeWhere((_, p) => p.entry.recipeId == id);
       }
     }
     for (final raw in j['plan'] as List) {
@@ -908,9 +993,11 @@ class Kitchen extends ChangeNotifier {
       );
     }
     // Die Liste des Servers gilt, dazu das, was er noch nicht weiß
-    _categoryOrder = _categoryChanges.fold([
-      for (final c in j['categories'] as List) (c as Json)['name'] as String,
-    ], _applyCategory);
+    if (!_orderDirty) {
+      _categoryOrder = _categoryChanges.fold([
+        for (final c in j['categories'] as List) (c as Json)['name'] as String,
+      ], _applyCategory);
+    }
     _seq = j['seq'] as int? ?? _seq;
     if (_findLostPhotos) {
       _findLostPhotos = false;

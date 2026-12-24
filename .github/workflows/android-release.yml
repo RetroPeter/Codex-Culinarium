@@ -1,5 +1,5 @@
-name: Android-Release
-run-name: Android-Release ${{ github.ref_name }}
+name: Codex Culinarium Android
+run-name: Version ${{ github.ref_name }} - Codex Culinarium Android
 
 # Release-Tag vX.Y.Z -> signierte APK und SHA256SUMS am öffentlichen GitHub-Release des Tags.
 # Ein Release auf GitHub zu veröffentlichen legt den Tag an und startet damit diesen Lauf.

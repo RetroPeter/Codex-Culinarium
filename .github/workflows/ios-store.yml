@@ -1,5 +1,5 @@
-name: iOS-Store
-run-name: iOS-Store ${{ github.ref_name }}
+name: Codex Culinarium iOS Store
+run-name: Version ${{ github.ref_name }} - Codex Culinarium iOS Store
 
 # Signierte IPA für den App Store; läuft bei jeder neuen Version (Tag vX.Y.Z)
 # und geht direkt zu TestFlight. Die IPA liegt auch als Download am Lauf bereit.

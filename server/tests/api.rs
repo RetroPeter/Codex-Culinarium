@@ -1028,3 +1028,105 @@ async fn nutrition_survives_older_apps() {
     let last = stored().await;
     assert_eq!(last.get("nutrition"), Some(&Value::Null));
 }
+
+async fn refresh(ctx: &Ctx, token: &Value) -> (StatusCode, Value) {
+    let body = json!({"refresh_token": token});
+    call(ctx, "POST", "/api/v1/auth/refresh", None, Some(body)).await
+}
+
+/// Geht die Antwort auf eine Erneuerung verloren, fragt das Gerät mit dem alten Token noch
+/// einmal. Früher war es dann abgemeldet.
+#[tokio::test]
+async fn refresh_survives_a_lost_answer() {
+    let ctx = ctx_with(false).await;
+    let body = json!({"username": "Peter", "password": "geheim123"});
+    let (_, first) = call(&ctx, "POST", "/api/v1/system/setup", None, Some(body)).await;
+    let me = async |tokens: &Value| {
+        let access = tokens["access_token"].as_str();
+        call(&ctx, "GET", "/api/v1/me", access, None).await.0
+    };
+
+    let (s, lost) = refresh(&ctx, &first["refresh_token"]).await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, second) = refresh(&ctx, &first["refresh_token"]).await;
+    assert_eq!(s, StatusCode::OK, "altes Token gilt weiter");
+    assert_eq!(me(&second).await, StatusCode::OK);
+    // Was nie ankam, gilt nicht mehr
+    assert_eq!(me(&lost).await, StatusCode::UNAUTHORIZED);
+    let (s, _) = refresh(&ctx, &lost["refresh_token"]).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+
+    // Sobald die neuen Tokens in Gebrauch sind (oben: `me`), ist das alte wertlos
+    let (s, _) = refresh(&ctx, &first["refresh_token"]).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    let (s, third) = refresh(&ctx, &second["refresh_token"]).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(me(&third).await, StatusCode::OK);
+}
+
+/// Nach dem Zurückspielen einer Sicherung meldet der Server eine neue Kennung; daran merken die
+/// Apps, dass sein Stand ganz gilt. Die Nummer der Datenbank bleibt dabei dieselbe: Eine neu
+/// aufgesetzte Datenbank hat eine andere, und die Apps laden dort alles wieder hoch.
+#[tokio::test]
+async fn restore_changes_the_sync_epoch() {
+    let ctx = ctx_with(false).await;
+    let a = admin(&ctx).await;
+    // (Nummer der Datenbank, Kennung des Datenstands)
+    let epoch = async |ctx: &Ctx| {
+        let (_, v) = call(ctx, "GET", "/api/v1/system", None, None).await;
+        let text = |key: &str| v[key].as_str().unwrap().to_owned();
+        (text("id"), text("sync_epoch"))
+    };
+    let before = epoch(&ctx).await;
+    assert!(!before.0.is_empty() && !before.1.is_empty());
+    assert_ne!(epoch(&ctx_with(false).await).await.0, before.0);
+
+    push(&ctx, &a, "vor-sicherung", 0, soup()).await;
+    call(&ctx, "POST", "/api/v1/backups", Some(&a), None).await;
+    let (_, v) = call(&ctx, "GET", "/api/v1/backups", Some(&a), None).await;
+    let name = v["items"][0]["name"].as_str().unwrap().to_owned();
+    let mut later = soup();
+    later["name"] = json!("Nach der Sicherung");
+    push(&ctx, &a, "nach-sicherung", 0, later).await;
+    let uri = format!("/api/v1/backups/{name}/restore");
+    let (s, _) = call(&ctx, "POST", &uri, Some(&a), None).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+
+    // Neustart ohne vorgemerkte Sicherung: gleiche Kennung. Mit: eine neue, und der alte Stand.
+    let reopen = async |ctx: Ctx| {
+        ctx.state.db.close().await;
+        Ctx {
+            state: AppState::open(Config::clone(&ctx.state.cfg)).await.unwrap(),
+            _dir: ctx._dir,
+        }
+    };
+    let ctx = reopen(ctx).await;
+    let restored = epoch(&ctx).await;
+    assert_eq!(restored.0, before.0);
+    assert_ne!(restored.1, before.1);
+    let recipes = pull(&ctx, &a).await["recipes"].clone();
+    assert_eq!(recipes.as_array().unwrap().len(), 1);
+    assert_eq!(recipes[0]["uid"], "vor-sicherung");
+    let ctx = reopen(ctx).await;
+    assert_eq!(epoch(&ctx).await, restored);
+}
+
+/// Zwei Rezepte gleichen Namens in einer Datei: nur das erste kommt an
+#[tokio::test]
+async fn import_skips_doubles_within_the_file() {
+    let ctx = ctx_with(false).await;
+    let a = admin(&ctx).await;
+    let file = json!({
+        "format": "codex-culinarium",
+        "version": 1,
+        "exported_at": 0,
+        "recipes": [soup(), soup()]
+    });
+    let (s, v) = call(&ctx, "POST", "/api/v1/import/file", Some(&a), Some(file)).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(
+        (v["imported"].clone(), v["skipped"].clone()),
+        (json!(1), json!(1))
+    );
+    assert_eq!(pull(&ctx, &a).await["recipes"].as_array().unwrap().len(), 1);
+}

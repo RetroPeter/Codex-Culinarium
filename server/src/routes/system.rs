@@ -12,16 +12,26 @@ pub struct SystemInfo {
     name: &'static str,
     version: &'static str,
     setup_required: bool,
+    /// Zufällige feste Nummer dieser Datenbank: Daran erkennt die App denselben Server wieder,
+    /// auch nach dem Zurückspielen einer Sicherung. Kein Nachweis der Echtheit.
+    id: String,
+    /// Wechselt, wenn eine Sicherung zurückgespielt wurde (siehe `AppState::open`)
+    sync_epoch: String,
 }
 
 pub async fn info(State(state): State<AppState>) -> ApiResult<Json<SystemInfo>> {
     let users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
         .fetch_one(&state.db)
         .await?;
+    let (id, sync_epoch) = sqlx::query_as("SELECT server_id, epoch FROM sync_counter WHERE id = 1")
+        .fetch_one(&state.db)
+        .await?;
     Ok(Json(SystemInfo {
         name: "Codex Culinarium Server",
         version: env!("CARGO_PKG_VERSION"),
         setup_required: users == 0,
+        id,
+        sync_epoch,
     }))
 }
 

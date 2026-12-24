@@ -143,7 +143,7 @@ pub async fn import(
             }
             found
         };
-    let existing: Vec<String> = sqlx::query_scalar("SELECT name FROM recipes")
+    let mut existing: Vec<String> = sqlx::query_scalar("SELECT name FROM recipes")
         .fetch_all(&state.db)
         .await?;
     let mut result = Imported {
@@ -186,6 +186,8 @@ pub async fn import(
                 crate::recipes::insert(&mut tx, user.id, &r, &crate::sync::new_uid()).await?;
                 tx.commit().await?;
                 result.imported += 1;
+                // Auch ein zweites Rezept gleichen Namens in derselben Datei gilt als vorhanden
+                existing.push(r.name);
             }
             Err(_) => result.skipped += 1,
         }

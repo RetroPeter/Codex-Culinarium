@@ -8,9 +8,6 @@ import 'package:dio/dio.dart';
 
 import 'api_exception.dart';
 
-/// Endungen, die es nur im eigenen Netz gibt (gleiche Liste wie bei GoodsList und Cartarium)
-const _localSuffixes = ['.local', '.lan', '.home.arpa', '.internal'];
-
 /// So lange darf eine Adresse beim Ausprobieren schweigen
 const probeTime = Duration(seconds: 4);
 
@@ -19,15 +16,16 @@ const probeTime = Duration(seconds: 4);
 String withScheme(String raw) {
   final t = raw.trim().replaceAll(RegExp(r'/+$'), '');
   if (t.isEmpty || t.contains('://')) return t;
-  return httpAllowed('http://$t') ? 'http://$t' : 'https://$t';
+  return serverAllowed('http://$t') ? 'http://$t' : 'https://$t';
 }
 
-/// Adressen zum Ausprobieren: ohne Angabe erst https, dann http (nur lokal); sonst wie eingegeben.
-List<String> serverCandidates(String raw) {
-  final t = raw.trim().replaceAll(RegExp(r'/+$'), '');
-  if (t.isEmpty) return [];
-  if (t.contains('://')) return [t];
-  return ['https://$t', if (httpAllowed('http://$t')) 'http://$t'];
+/// Adressen zum Ausprobieren: ohne Angabe erst https, dann http; mit Angabe nur die eingegebene.
+/// Übrig bleibt nur, was [serverAllowed] zulässt, notfalls nichts.
+List<String> serverCandidates(String input) {
+  final text = input.trim().replaceAll(RegExp(r'/+$'), '');
+  if (text.isEmpty) return [];
+  final urls = text.contains('://') ? [text] : ['https://$text', 'http://$text'];
+  return urls.where(serverAllowed).toList();
 }
 
 /// Die erste Adresse, unter der [path] passend antwortet ([accept]); eine einzige wird ohne Probe genommen.
@@ -35,7 +33,11 @@ List<String> serverCandidates(String raw) {
 /// Ein ungültiges Zertifikat ist nie ein Grund, auf http auszuweichen.
 Future<String> findServer(String raw, String path, {bool Function(Object? data)? accept}) async {
   final candidates = serverCandidates(raw);
-  if (candidates.isEmpty || (Uri.tryParse(candidates.first)?.host.isEmpty ?? true)) throw ApiException('invalid_url');
+  if (candidates.isEmpty) {
+    // Mit Angabe und Rechnernamen fehlt nur die Verschlüsselung
+    final typed = Uri.tryParse(raw.trim())?.host.isNotEmpty ?? false;
+    throw ApiException(typed ? 'https_required' : 'invalid_url');
+  }
   if (candidates.length == 1) return candidates.single;
   String? other;
   for (final url in candidates) {
@@ -67,24 +69,32 @@ bool foreignAnswer(DioException e) {
 bool untrustedCertificate(DioException e) =>
     e.type == DioExceptionType.badCertificate || '${e.error}'.contains('CERTIFICATE_VERIFY_FAILED');
 
-/// https immer, http nur zu Adressen im lokalen Netz
-bool httpAllowed(String url) {
-  final u = Uri.tryParse(url);
-  if (u == null || u.host.isEmpty) return false;
-  return u.scheme == 'https' || (u.scheme == 'http' && isLocalHost(u.host));
+/// https immer, http nur zu Adressen im lokalen Netz. Dieselbe Regel gilt in allen Apps;
+/// ihre Fälle stehen in `testdata/server-addresses.json`.
+bool serverAllowed(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.host.isEmpty) return false;
+  return uri.scheme == 'https' || (uri.scheme == 'http' && isLocalHost(uri.host));
 }
 
-/// Heimnetz, VPN-Bereiche, eigener Rechner und lokale Namen. Fragt nie das DNS.
-bool isLocalHost(String raw) {
-  final host = raw.toLowerCase().replaceAll(RegExp(r'\.$'), '');
+/// Lokales Netz: private und Link-Local-Adressen, der Bereich von VPN-Diensten (100.64.0.0/10),
+/// Namen ohne Punkt und die üblichen Endungen im Heimnetz. Geprüft wird nur die Schreibweise;
+/// wohin ein Name auflöst, weiß die App nicht.
+bool isLocalHost(String rawHost) {
+  var host = rawHost.trim().toLowerCase();
+  if (host.startsWith('[') && host.endsWith(']')) host = host.substring(1, host.length - 1);
+  host = host.replaceAll(RegExp(r'\.+$'), '');
+  if (host.isEmpty) return false;
   if (host.contains(':')) {
     if (host == '::1') return true;
-    final first = int.tryParse(host.split(':').first, radix: 16) ?? 0;
-    return (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80;
+    // fc00::/7 (privat) und fe80::/10 (Link-Local)
+    final first = int.tryParse(host.split(':').first, radix: 16);
+    return first != null && (first & 0xfe00 == 0xfc00 || first & 0xffc0 == 0xfe80);
   }
   final parts = host.split('.');
-  // Beginnt der letzte Teil mit einer Ziffer, ist es eine IP-Adresse (auch in Kurzform wie 134744072)
   if (parts.last.startsWith(RegExp('[0-9]'))) {
+    // Eine IPv4-Adresse hat vier Dezimalzahlen ohne führende Null. Alles andere, das auf eine
+    // Zahl endet (134744072, 0x08080808, 192.168.1), ist eine Adresse in anderer Schreibweise.
     final n = [for (final p in parts) RegExp(r'^(0|[1-9]\d{0,2})$').hasMatch(p) ? int.parse(p) : 256];
     if (n.length != 4 || n.any((v) => v > 255)) return false;
     return n[0] == 10 ||
@@ -94,5 +104,7 @@ bool isLocalHost(String raw) {
         (n[0] == 169 && n[1] == 254) ||
         (n[0] == 100 && n[1] >= 64 && n[1] <= 127);
   }
-  return host.isNotEmpty && (parts.length == 1 || _localSuffixes.any((s) => '.$host'.endsWith(s)));
+  // Ein Name ohne Punkt beginnt mit einem Buchstaben
+  if (parts.length == 1) return host.startsWith(RegExp('[a-z]'));
+  return const ['.local', '.lan', '.home.arpa', '.internal'].any(host.endsWith);
 }

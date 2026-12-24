@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../core/safe_file.dart';
+
 /// Dateien der App auf dem Gerät: Datenbestand als JSON und Rezeptfotos.
 class LocalFiles {
   LocalFiles._(this._dir);
@@ -27,12 +29,11 @@ class LocalFiles {
   /// Kopie einer beschädigten Datei beiseitelegen, bevor sie überschrieben wird
   Future<void> keepDamagedDb() => _db.copy('${_dir.path}/daten-defekt-${DateTime.now().millisecondsSinceEpoch}.json');
 
-  /// Erst in eine Kopie schreiben, dann ersetzen: ein Absturz hinterlässt nie eine halbe Datei
-  Future<void> writeDb(String json) async {
-    final part = File('${_db.path}.part');
-    await part.writeAsString(json, flush: true);
-    await part.rename(_db.path);
-  }
+  late final _safeDb = SafeFile(_db);
+
+  /// Ein Absturz hinterlässt nie eine halbe Datei, auch nicht bei zwei Aufrufen kurz nacheinander
+  /// (Timer und Verlassen der App)
+  Future<void> writeDb(String json) => _safeDb.write(json);
 
   File _image(String name) => File('${_dir.path}/images/$name.jpg');
 

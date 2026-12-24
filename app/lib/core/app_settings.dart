@@ -5,7 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/shopping.dart';
-import 'address.dart';
+import 'server_url.dart';
 import 'models.dart';
 import 'repository.dart';
 
@@ -38,6 +38,10 @@ class AppSettings extends ChangeNotifier {
   static const _bought = 'bought';
   static const _pendingPrefs = 'pending_prefs';
   static const _pendingGoods = 'pending_goods';
+  static const _goodsSynced = 'goods_synced';
+
+  /// Zählt Änderungen an diesem Gerät: Eine Antwort des Servers, die älter ist, gilt nicht mehr
+  int _edits = 0;
 
   Appearance get appearance =>
       Appearance.values.firstWhere((a) => a.name == _prefs.getString(_appearance), orElse: () => Appearance.system);
@@ -103,6 +107,7 @@ class AppSettings extends ChangeNotifier {
     await _prefs.setString(_goodsCode, code.trim());
     await _prefs.setString(_goodsAuthor, author.trim());
     await _prefs.setBool(_pendingGoods, true);
+    _edits++;
     notifyListeners();
     // Abwarten: die Weboberfläche prüft die Liste gleich danach über den Server
     await _flush();
@@ -120,8 +125,12 @@ class AppSettings extends ChangeNotifier {
     if (repo == null) return;
     await _flush();
     try {
-      final pending = _pending;
+      final edits = _edits;
       final p = await repo.preferences();
+      final me = await repo.me();
+      // Währenddessen hier etwas umgestellt: Die Antworten sind überholt, der nächste Abgleich holt den Stand
+      if (edits != _edits) return;
+      final pending = _pending;
       var changed = false;
       for (final key in [_appearance, _language]) {
         if (p[key] is String && !pending.containsKey(key)) changed |= await _setString(key, p[key] as String);
@@ -129,24 +138,26 @@ class AppSettings extends ChangeNotifier {
       for (final key in [_mealplan, _shopping]) {
         if (p[key] is bool && !pending.containsKey(key)) changed |= await _setBool(key, p[key] as bool);
       }
-      if (!(_prefs.getBool(_pendingGoods) ?? false)) changed |= await _pullGoods(await repo.me());
+      if (!(_prefs.getBool(_pendingGoods) ?? false)) changed |= await _pullGoods(me);
       if (changed) notifyListeners();
     } catch (_) {
       // Ohne Verbindung bleiben die Werte des Geräts
     }
   }
 
-  /// GoodsList vom Konto; steht dort noch nichts, bekommt das Konto die Werte des Geräts.
+  /// GoodsList vom Konto. Nur ein Gerät, das seine Werte noch nie mit einem Konto abgeglichen hat,
+  /// gibt sie einem leeren Konto mit. Sonst gilt das Konto, auch wenn dort nichts (mehr) steht:
+  /// auf einem anderen Gerät gelöscht oder ein anderes Konto.
   Future<bool> _pullGoods(User me) async {
     final url = me.goodslistUrl ?? '';
     final code = me.goodslistCode ?? '';
-    if (url.isEmpty && code.isEmpty) {
-      if (goodsUrl.isNotEmpty || goodsCode.isNotEmpty) {
-        await _prefs.setBool(_pendingGoods, true);
-        await _flush();
-      }
+    final own = goodsUrl.isNotEmpty || goodsCode.isNotEmpty;
+    if (url.isEmpty && code.isEmpty && own && !(_prefs.getBool(_goodsSynced) ?? false)) {
+      await _prefs.setBool(_pendingGoods, true);
+      await _flush();
       return false;
     }
+    await _prefs.setBool(_goodsSynced, true);
     var changed = await _setString(_goodsUrl, url);
     changed |= await _setString(_goodsCode, code);
     changed |= await _setString(_goodsAuthor, me.goodslistAuthor);
@@ -175,6 +186,7 @@ class AppSettings extends ChangeNotifier {
   }
 
   Future<void> _sync(Map<String, Object?> changes) async {
+    _edits++;
     await _prefs.setString(_pendingPrefs, jsonEncode({..._pending, ...changes}));
     await _flush();
   }
@@ -191,6 +203,7 @@ class AppSettings extends ChangeNotifier {
       if (_prefs.getBool(_pendingGoods) ?? false) {
         await repo.updateMe(goodslistUrl: goodsUrl, goodslistCode: goodsCode, goodslistAuthor: goodsAuthor);
         await _prefs.remove(_pendingGoods);
+        await _prefs.setBool(_goodsSynced, true);
       }
     } catch (_) {
       // Bleibt gemerkt bis zum nächsten Abgleich

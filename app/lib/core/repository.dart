@@ -35,13 +35,6 @@ class Repository {
     return (r['imported'] as int? ?? 0, r['skipped'] as int? ?? 0);
   }
 
-  /// Server-Einstellung „gemeinsame Kategorienreihenfolge“ (Weboberfläche und Admin)
-  Future<void> orderCategoriesOnServer(List<String> names) async {
-    final list = await api.get<List<dynamic>>('/categories');
-    final ids = {for (final c in list) (c as Json)['name'] as String: c['id'] as int};
-    await api.put<void>('/categories', [for (final n in names) ?ids[n]]);
-  }
-
   Future<void> changePassword(String current, String next) =>
       api.put<void>('/me/password', {'current_password': current, 'new_password': next});
 

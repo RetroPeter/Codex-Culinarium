@@ -139,7 +139,9 @@ denen sich wirklich GoodsList meldet.
   eigenen Netz.
 - Der Ordner `data` enthält Datenbank und Fotos und gehört in die Datensicherung. Der
   Server sichert die Datenbank zusätzlich jede Nacht unter `data/backups`; Zurückspielen
-  über Einstellungen → Server → Sicherungen.
+  über Einstellungen → Server → Sicherungen. Danach gilt der Stand der Sicherung auf allen
+  Geräten: Die Apps übernehmen ihn beim nächsten Abgleich ganz. Was seit der Sicherung
+  dazukam oder noch nicht abgeglichen war, entfällt auch dort.
 
 ## Datenschutz
 
