@@ -52,6 +52,13 @@ impl AppState {
             .pragma("temp_store", "memory")
             .busy_timeout(Duration::from_secs(5));
         let mut db = SqlitePool::connect_with(opts.clone()).await?;
+        // Sicherungen von vor 1.6.0 haben noch keine Nummer: Sie bekommen die bisherige, sonst hielten
+        // die Apps den Server nach dem Zurückspielen für neu aufgesetzt
+        let id: Option<String> = sqlx::query_scalar("SELECT server_id FROM sync_counter")
+            .fetch_one(&db)
+            .await
+            .ok()
+            .filter(|id: &String| !id.is_empty());
         let restored = crate::backup::apply_pending(&db, &cfg).await?;
         if restored {
             db = SqlitePool::connect_with(opts).await?;
@@ -59,7 +66,7 @@ impl AppState {
         sqlx::migrate!().run(&db).await?;
         // Die Nummer der Datenbank bleibt, auch in ihren Sicherungen
         sqlx::query("UPDATE sync_counter SET server_id = ? WHERE server_id = ''")
-            .bind(crate::sync::new_uid())
+            .bind(id.unwrap_or_else(crate::sync::new_uid))
             .execute(&db)
             .await?;
         // Nach dem Zurückspielen eine neue Kennung: Die Apps übernehmen dann den Stand des Servers ganz

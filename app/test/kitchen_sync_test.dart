@@ -171,6 +171,24 @@ void main() {
     expect(again.syncState, SyncState.idle);
   });
 
+  test('Reihenfolge der Kategorien: ohne Bearbeitungsrecht gilt wieder die des Servers', () async {
+    final server = await FakeServer.start();
+    server.changes = FakeServer.sync(categories: ['Suppen', 'Salate']);
+    final (k, _) = await device();
+    k.connect(server.api, key: 'server|1');
+    await k.sync();
+    server.answer = (request, _) => request == 'PUT /categories' ? (403, {'code': 'forbidden'}) : null;
+    k.orderCategories(['Salate', 'Suppen']);
+    await k.sync();
+
+    k.connect(server.api, key: 'server|1', canEdit: false);
+    await k.sync();
+    server.changes = FakeServer.sync(seq: 2, categories: ['Suppen', 'Salate', 'Kuchen']);
+    await k.sync();
+    expect(k.lastError, isNull);
+    expect(k.allCategories, ['Suppen', 'Salate', 'Kuchen']);
+  });
+
   test('Ein Foto, das der Server ablehnt, hält den Abgleich nicht auf und wird neu geschickt', () async {
     final server = await FakeServer.start();
     final (k, _) = await device();

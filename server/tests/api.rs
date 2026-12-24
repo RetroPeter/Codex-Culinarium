@@ -1111,6 +1111,44 @@ async fn restore_changes_the_sync_epoch() {
     assert_eq!(epoch(&ctx).await, restored);
 }
 
+/// Eine Sicherung von vor 1.6.0 kennt weder Nummer noch Kennung. Zurückgespielt behält der Server
+/// seine Nummer, sonst lüden die Geräte alles wieder hoch, statt die Sicherung zu übernehmen.
+#[tokio::test]
+async fn restore_of_an_older_backup_keeps_the_server_id() {
+    let ctx = ctx_with(false).await;
+    let a = admin(&ctx).await;
+    let (_, before) = call(&ctx, "GET", "/api/v1/system", None, None).await;
+    call(&ctx, "POST", "/api/v1/backups", Some(&a), None).await;
+    let (_, v) = call(&ctx, "GET", "/api/v1/backups", Some(&a), None).await;
+    let name = v["items"][0]["name"].as_str().unwrap();
+
+    let file = ctx.state.cfg.data_dir.join("backups").join(name);
+    let old =
+        sqlx::SqlitePool::connect_with(sqlx::sqlite::SqliteConnectOptions::new().filename(file))
+            .await
+            .unwrap();
+    for sql in [
+        "ALTER TABLE sync_counter DROP COLUMN server_id",
+        "ALTER TABLE sync_counter DROP COLUMN epoch",
+        "ALTER TABLE sessions DROP COLUMN previous_refresh_hash",
+        "DELETE FROM _sqlx_migrations WHERE version = 5",
+    ] {
+        sqlx::query(sql).execute(&old).await.unwrap();
+    }
+    old.close().await;
+
+    let uri = format!("/api/v1/backups/{name}/restore");
+    call(&ctx, "POST", &uri, Some(&a), None).await;
+    ctx.state.db.close().await;
+    let ctx = Ctx {
+        state: AppState::open(Config::clone(&ctx.state.cfg)).await.unwrap(),
+        _dir: ctx._dir,
+    };
+    let (_, after) = call(&ctx, "GET", "/api/v1/system", None, None).await;
+    assert_eq!(after["id"], before["id"]);
+    assert_ne!(after["sync_epoch"], before["sync_epoch"]);
+}
+
 /// Zwei Rezepte gleichen Namens in einer Datei: nur das erste kommt an
 #[tokio::test]
 async fn import_skips_doubles_within_the_file() {

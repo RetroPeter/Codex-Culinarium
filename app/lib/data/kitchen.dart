@@ -875,7 +875,11 @@ class Kitchen extends ChangeNotifier {
   }
 
   Future<void> _pushCategories(Api api) async {
-    if (!_canEdit) return;
+    if (!_canEdit) {
+      // Bearbeitungsrecht entzogen: Die eigene Reihenfolge geht nie hoch, es gilt die des Servers
+      _orderDirty = false;
+      return;
+    }
     for (final c in _categoryChanges.toList()) {
       try {
         await api.post<void>('/sync/category', {'from': c.from, 'to': c.to});

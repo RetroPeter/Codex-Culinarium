@@ -40,6 +40,28 @@ void main() {
     expect((settings.goodsUrl, settings.goodsCode), ('https://liste.example', 'xyz'));
   });
 
+  test('GoodsList: ein neu aufgesetzter Server löscht sie nicht, er bekommt sie', () async {
+    SharedPreferences.setMockInitialValues({});
+    final server = await FakeServer.start();
+    server.answer = (request, _) => request.endsWith(' /me') ? (200, account()) : null;
+    final settings = await AppSettings.load();
+    await settings.connect(Repository(server.api));
+    await settings.setGoods(url: 'nas:8080', code: 'abc', author: 'Peter');
+
+    server
+      ..id = 'datenbank-2'
+      ..requests.clear();
+    await settings.refresh();
+    expect((settings.goodsUrl, settings.goodsCode), ('nas:8080', 'abc'));
+    expect(server.sent('PATCH /me'), [
+      {'goodslist_code': 'abc', 'goodslist_url': 'nas:8080', 'goodslist_author': 'Peter'},
+    ]);
+
+    // Auf demselben Server gilt danach wieder das Konto
+    await settings.refresh();
+    expect(settings.goodsUrl, '');
+  });
+
   test('Während der Abfrage umgestellt: der neue Wert springt nicht zurück', () async {
     SharedPreferences.setMockInitialValues({});
     final server = await FakeServer.start();

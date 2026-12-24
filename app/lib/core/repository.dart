@@ -7,6 +7,9 @@ class Repository {
 
   final Api api;
 
+  /// Feste Nummer der Datenbank des Servers; Server vor 1.6.0 nennen keine, dort zählt die Adresse
+  Future<String> serverId() async => (await api.get<Json>('/system'))['id'] as String? ?? api.origin;
+
   // Konto und Verwaltung
 
   Future<User> me() async => User.fromJson(await api.get<Json>('/me'));

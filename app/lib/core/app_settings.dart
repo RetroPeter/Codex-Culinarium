@@ -38,7 +38,9 @@ class AppSettings extends ChangeNotifier {
   static const _bought = 'bought';
   static const _pendingPrefs = 'pending_prefs';
   static const _pendingGoods = 'pending_goods';
-  static const _goodsSynced = 'goods_synced';
+
+  /// Nummer des Servers, mit dem GoodsList zuletzt abgeglichen wurde
+  static const _goodsServer = 'goods_server';
 
   /// Zählt Änderungen an diesem Gerät: Eine Antwort des Servers, die älter ist, gilt nicht mehr
   int _edits = 0;
@@ -128,6 +130,7 @@ class AppSettings extends ChangeNotifier {
       final edits = _edits;
       final p = await repo.preferences();
       final me = await repo.me();
+      final server = await repo.serverId();
       // Währenddessen hier etwas umgestellt: Die Antworten sind überholt, der nächste Abgleich holt den Stand
       if (edits != _edits) return;
       final pending = _pending;
@@ -138,26 +141,26 @@ class AppSettings extends ChangeNotifier {
       for (final key in [_mealplan, _shopping]) {
         if (p[key] is bool && !pending.containsKey(key)) changed |= await _setBool(key, p[key] as bool);
       }
-      if (!(_prefs.getBool(_pendingGoods) ?? false)) changed |= await _pullGoods(me);
+      if (!(_prefs.getBool(_pendingGoods) ?? false)) changed |= await _pullGoods(me, server);
       if (changed) notifyListeners();
     } catch (_) {
       // Ohne Verbindung bleiben die Werte des Geräts
     }
   }
 
-  /// GoodsList vom Konto. Nur ein Gerät, das seine Werte noch nie mit einem Konto abgeglichen hat,
-  /// gibt sie einem leeren Konto mit. Sonst gilt das Konto, auch wenn dort nichts (mehr) steht:
-  /// auf einem anderen Gerät gelöscht oder ein anderes Konto.
-  Future<bool> _pullGoods(User me) async {
+  /// GoodsList vom Konto. Nur ein Gerät, das seine Werte mit diesem Server noch nie abgeglichen hat
+  /// (auch: Server neu aufgesetzt), gibt sie einem leeren Konto mit. Sonst gilt das Konto, auch wenn
+  /// dort nichts (mehr) steht: auf einem anderen Gerät gelöscht oder ein anderes Konto.
+  Future<bool> _pullGoods(User me, String server) async {
     final url = me.goodslistUrl ?? '';
     final code = me.goodslistCode ?? '';
     final own = goodsUrl.isNotEmpty || goodsCode.isNotEmpty;
-    if (url.isEmpty && code.isEmpty && own && !(_prefs.getBool(_goodsSynced) ?? false)) {
+    if (url.isEmpty && code.isEmpty && own && _prefs.getString(_goodsServer) != server) {
       await _prefs.setBool(_pendingGoods, true);
       await _flush();
       return false;
     }
-    await _prefs.setBool(_goodsSynced, true);
+    await _prefs.setString(_goodsServer, server);
     var changed = await _setString(_goodsUrl, url);
     changed |= await _setString(_goodsCode, code);
     changed |= await _setString(_goodsAuthor, me.goodslistAuthor);
@@ -201,9 +204,10 @@ class AppSettings extends ChangeNotifier {
         await _prefs.remove(_pendingPrefs);
       }
       if (_prefs.getBool(_pendingGoods) ?? false) {
+        final server = await repo.serverId();
         await repo.updateMe(goodslistUrl: goodsUrl, goodslistCode: goodsCode, goodslistAuthor: goodsAuthor);
         await _prefs.remove(_pendingGoods);
-        await _prefs.setBool(_goodsSynced, true);
+        await _prefs.setString(_goodsServer, server);
       }
     } catch (_) {
       // Bleibt gemerkt bis zum nächsten Abgleich
