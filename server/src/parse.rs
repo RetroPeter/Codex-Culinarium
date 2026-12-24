@@ -156,7 +156,7 @@ fn number(tok: &str) -> Option<f64> {
     }
     if let Some((a, b)) = tok.split_once('/') {
         let (a, b) = (a.parse::<f64>().ok()?, b.parse::<f64>().ok()?);
-        return (b != 0.0).then(|| a / b);
+        return (b != 0.0).then_some(a / b);
     }
     let v = tok.replace(',', ".").parse::<f64>().ok()?;
     v.is_finite().then_some(v)

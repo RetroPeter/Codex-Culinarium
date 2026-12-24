@@ -17,8 +17,10 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      # Feste Version: Ein neues Rust bringt neue Prüfregeln und hielte sonst einen Release-Lauf an
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.101.0
           components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
