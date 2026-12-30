@@ -378,5 +378,10 @@
   "goodslistAuthor": "Name in the list",
   "goodslistExplain": "Codex Culinarium writes ingredients straight into your GoodsList list. Enter your GoodsList server address (IP and port are enough, e.g. 192.168.178.30:8080) and the list ID. You can change the name shown in the list. If GoodsList cannot be reached, the app remembers the ingredients and sends them later. With a server, these details apply to your account – on all devices and in the web interface.",
   "shoppingQueued": "{count, plural, =1{GoodsList not reachable – 1 ingredient will be sent later} other{GoodsList not reachable – {count} ingredients will be sent later}}",
-  "shoppingPending": "{count, plural, =1{1 ingredient is waiting for GoodsList.} other{{count} ingredients are waiting for GoodsList.}}"
+  "shoppingPending": "{count, plural, =1{1 ingredient is waiting for GoodsList.} other{{count} ingredients are waiting for GoodsList.}}",
+  "shareExisting": "Already there, not added again: {names}",
+  "duplicateTitle": "This recipe already exists",
+  "duplicateText": "“{name}” comes from the same page and is already in your recipes.",
+  "duplicateOpen": "Open existing",
+  "duplicateCreate": "Add anyway"
 }

@@ -699,5 +699,24 @@
         "type": "int"
       }
     }
-  }
+  },
+  "shareExisting": "Schon vorhanden, nicht noch einmal angelegt: {names}",
+  "@shareExisting": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "duplicateTitle": "Dieses Rezept gibt es schon",
+  "duplicateText": "„{name}“ stammt von derselben Seite und ist schon in deinen Rezepten.",
+  "@duplicateText": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "duplicateOpen": "Vorhandenes öffnen",
+  "duplicateCreate": "Trotzdem neu anlegen"
 }

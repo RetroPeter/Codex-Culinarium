@@ -268,6 +268,33 @@ class ParsedPage {
   final List<String> images;
 }
 
+/// Vergleichswert einer Rezeptadresse: ohne http/https, „www.“, Schrägstrich am Ende, Sprungmarke
+/// und Werbe-Kennungen (utm_…, fbclid …). Null, wenn es keine Webadresse ist.
+String? sourceKey(String? url) {
+  final u = url == null ? null : Uri.tryParse(url.trim());
+  if (u == null || (u.scheme != 'http' && u.scheme != 'https') || u.host.isEmpty) return null;
+  const tracking = {'fbclid', 'gclid', 'igshid', 'mc_cid', 'mc_eid'};
+  final query = [
+    for (final p in u.query.split('&'))
+      if (p.isNotEmpty && !p.toLowerCase().startsWith('utm_') && !tracking.contains(p.split('=').first.toLowerCase()))
+        p,
+  ].join('&');
+  final host = u.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
+  final port = u.hasPort && u.port != (u.scheme == 'https' ? 443 : 80) ? ':${u.port}' : '';
+  final path = u.path.replaceFirst(RegExp(r'/+$'), '');
+  return '$host$port$path${query.isEmpty ? '' : '?$query'}';
+}
+
+/// Rezept, das schon von derselben Adresse stammt (für die Rückfrage beim Import)
+Recipe? recipeFromSource(Iterable<Recipe> recipes, String? url) {
+  final key = sourceKey(url);
+  if (key == null) return null;
+  for (final r in recipes) {
+    if (sourceKey(r.sourceUrl) == key) return r;
+  }
+  return null;
+}
+
 /// Sucht das Rezept in einer Seite (JSON-LD). Ohne Rezeptangaben: Titel und Vorschaubild.
 ParsedPage? parsePage(String html, Uri url) {
   final site = url.host.replaceFirst(RegExp(r'^www\.'), '');

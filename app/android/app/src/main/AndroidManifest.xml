@@ -35,7 +35,17 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-            <!-- Rezept-Links aus dem Teilen-Menü anderer Apps -->
+        </activity>
+        <!-- Teilen-Fenster für Rezept-Links aus anderen Apps: legt sie in die Warteliste und schließt sich
+             wieder, damit keine zweite Culinarium-Kopie im Hintergrund bleibt -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:label="Culinarium"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>

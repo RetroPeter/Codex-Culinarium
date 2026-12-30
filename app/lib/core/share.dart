@@ -4,12 +4,12 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/kitchen.dart';
+import '../data/recipe_parser.dart';
 import '../data/recipe_text.dart';
 import 'api.dart';
 
 /// Geteilte Links und Rezepttexte aus anderen Apps.
-/// Android: direkt per Intent, eins nach dem anderen.
-/// iOS: das Teilen-Fenster legt alles in eine Warteliste, die App holt sie
+/// Android und iOS: das Teilen-Fenster legt alles in eine Warteliste, die App holt sie
 /// beim Start und bei jedem Zurückwechseln vollständig ab.
 class ShareInbox {
   ShareInbox._();
@@ -17,21 +17,17 @@ class ShareInbox {
   static const _channel = MethodChannel('culinarium/share');
   static AppLifecycleListener? _lifecycle;
 
-  static bool get _ios => defaultTargetPlatform == TargetPlatform.iOS;
-
   /// Meldet alles, was seit dem letzten Abholen geteilt wurde: Links zusammen, ganze Rezepttexte einzeln.
   static Future<void> listen({required ValueChanged<List<String>> onLinks, required ValueChanged<String> onText}) async {
     if (kIsWeb) return;
-    if (!_ios && defaultTargetPlatform != TargetPlatform.android) return;
+    if (defaultTargetPlatform != TargetPlatform.iOS && defaultTargetPlatform != TargetPlatform.android) return;
 
     Future<void> pickUp() async {
       try {
-        final texts = _ios
-            ? await _channel.invokeListMethod<String>('pending') ?? const []
-            : [?await _channel.invokeMethod<String>('initial')];
+        final texts = await _channel.invokeListMethod<String>('pending') ?? const [];
         final (links, recipes) = sort(texts);
-        // iOS meldet sich immer, damit liegengebliebene Links einen neuen Versuch bekommen
-        if (_ios || links.isNotEmpty) onLinks(links);
+        // Meldet sich immer, damit liegengebliebene Links einen neuen Versuch bekommen
+        onLinks(links);
         recipes.forEach(onText);
       } on PlatformException {
         // Nichts geteilt
@@ -40,17 +36,8 @@ class ShareInbox {
       }
     }
 
-    if (_ios) {
-      _lifecycle?.dispose();
-      _lifecycle = AppLifecycleListener(onResume: pickUp);
-    } else {
-      _channel.setMethodCallHandler((call) async {
-        if (call.method != 'shared') return;
-        final (links, recipes) = sort([?call.arguments as String?]);
-        if (links.isNotEmpty) onLinks(links);
-        recipes.forEach(onText);
-      });
-    }
+    _lifecycle?.dispose();
+    _lifecycle = AppLifecycleListener(onResume: pickUp);
     await pickUp();
   }
 
@@ -73,11 +60,12 @@ class ShareInbox {
   static String? firstLink(String? text) => text == null ? null : RegExp(r'https?://[^\s<>"]+').firstMatch(text)?[0];
 }
 
-/// Ergebnis eines Durchlaufs der Warteliste
-typedef ShareResult = ({int imported, List<(String, Object)> failed, int waiting});
+/// Ergebnis eines Durchlaufs der Warteliste; [existing] sind Namen von Rezepten, die es schon gab
+typedef ShareResult = ({int imported, List<String> existing, List<(String, Object)> failed, int waiting});
 
 /// Warteliste aus dem Teilen-Fenster: wird nacheinander ohne Rückfrage importiert.
 /// Ohne Begrenzung; die Links bleiben gespeichert, bis sie übernommen sind.
+/// Gibt es ein Rezept von derselben Adresse schon, wird der Link übersprungen und gemeldet.
 /// Ist die Seite gerade nicht erreichbar (kein Netz), bleibt der Link für später liegen.
 class ShareQueue {
   ShareQueue._();
@@ -100,6 +88,7 @@ class ShareQueue {
     _running = true;
     onStart?.call(queue.length);
     var imported = 0;
+    final existing = <String>[];
     final failed = <(String, Object)>[];
     try {
       while (true) {
@@ -107,11 +96,19 @@ class ShareQueue {
         final next = pending.where((l) => !failed.any((f) => f.$1 == l)).firstOrNull;
         if (next == null) break;
         try {
-          final (draft, _, _) = await kitchen.importUrl(next);
-          // Ohne Zutaten und Schritte ist es kein Rezept (Blogartikel, Startseite …)
-          if (draft.ingredients.isEmpty && draft.steps.isEmpty) throw ApiException('no_recipe_found');
-          await kitchen.save(null, draft);
-          imported++;
+          var known = recipeFromSource(kitchen.recipes, next);
+          if (known == null) {
+            final (draft, _, _) = await kitchen.importUrl(next);
+            // Ohne Zutaten und Schritte ist es kein Rezept (Blogartikel, Startseite …)
+            if (draft.ingredients.isEmpty && draft.steps.isEmpty) throw ApiException('no_recipe_found');
+            // Nach einer Weiterleitung kann die Seite eine andere Adresse haben
+            known = recipeFromSource(kitchen.recipes, draft.sourceUrl);
+            if (known == null) {
+              await kitchen.save(null, draft);
+              imported++;
+            }
+          }
+          if (known != null) existing.add(known.name);
         } on ApiException catch (e) {
           failed.add((next, e));
           // Ohne Netz: liegen lassen und später erneut versuchen
@@ -125,6 +122,6 @@ class ShareQueue {
       _running = false;
     }
     final waiting = (prefs.getStringList(_key) ?? []).length;
-    return (imported: imported, failed: failed, waiting: waiting);
+    return (imported: imported, existing: existing, failed: failed, waiting: waiting);
   }
 }

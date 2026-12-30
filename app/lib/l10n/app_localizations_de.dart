@@ -1335,4 +1335,23 @@ class LDe extends L {
     );
     return '$_temp0';
   }
+
+  @override
+  String shareExisting(String names) {
+    return 'Schon vorhanden, nicht noch einmal angelegt: $names';
+  }
+
+  @override
+  String get duplicateTitle => 'Dieses Rezept gibt es schon';
+
+  @override
+  String duplicateText(String name) {
+    return '„$name“ stammt von derselben Seite und ist schon in deinen Rezepten.';
+  }
+
+  @override
+  String get duplicateOpen => 'Vorhandenes öffnen';
+
+  @override
+  String get duplicateCreate => 'Trotzdem neu anlegen';
 }

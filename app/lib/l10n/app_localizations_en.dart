@@ -1331,4 +1331,23 @@ class LEn extends L {
     );
     return '$_temp0';
   }
+
+  @override
+  String shareExisting(String names) {
+    return 'Already there, not added again: $names';
+  }
+
+  @override
+  String get duplicateTitle => 'This recipe already exists';
+
+  @override
+  String duplicateText(String name) {
+    return '“$name” comes from the same page and is already in your recipes.';
+  }
+
+  @override
+  String get duplicateOpen => 'Open existing';
+
+  @override
+  String get duplicateCreate => 'Add anyway';
 }

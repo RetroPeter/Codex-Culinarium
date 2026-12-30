@@ -41,9 +41,11 @@
   ("200 g flour", "1 ½ tsp salt") and are split up
 - **Import from a link:** pages with recipe data (schema.org/Recipe) come in with photo,
   ingredients, steps and times. In the app the device fetches the page itself. From other
-  apps use "Share" → Codex Culinarium: Android opens the import right away; on iPhone and
-  iPad the share sheet shows title and photo, "Save" adds the recipe to a queue with no
-  limit, and the app imports everything waiting the next time it opens
+  apps use "Share" → Codex Culinarium: on Android, iPhone and iPad the share sheet shows
+  title and photo, "Save" adds the recipe to a queue with no limit, and the app imports
+  everything waiting the next time it opens. If a recipe from the same page already
+  exists, the app asks first (open existing, add anyway or cancel); from the queue it is
+  skipped and reported
 - **Recipe from a photo:** photograph a cookbook page, magazine or note, several pages if
   needed. The text is read on the device (Android: Tesseract, iPhone and iPad: iOS text
   recognition), nothing leaves the phone. Printed text works well, handwriting only

@@ -2367,6 +2367,36 @@ abstract class L {
   /// In de, this message translates to:
   /// **'{count, plural, =1{1 Zutat wartet auf GoodsList.} other{{count} Zutaten warten auf GoodsList.}}'**
   String shoppingPending(int count);
+
+  /// No description provided for @shareExisting.
+  ///
+  /// In de, this message translates to:
+  /// **'Schon vorhanden, nicht noch einmal angelegt: {names}'**
+  String shareExisting(String names);
+
+  /// No description provided for @duplicateTitle.
+  ///
+  /// In de, this message translates to:
+  /// **'Dieses Rezept gibt es schon'**
+  String get duplicateTitle;
+
+  /// No description provided for @duplicateText.
+  ///
+  /// In de, this message translates to:
+  /// **'„{name}“ stammt von derselben Seite und ist schon in deinen Rezepten.'**
+  String duplicateText(String name);
+
+  /// No description provided for @duplicateOpen.
+  ///
+  /// In de, this message translates to:
+  /// **'Vorhandenes öffnen'**
+  String get duplicateOpen;
+
+  /// No description provided for @duplicateCreate.
+  ///
+  /// In de, this message translates to:
+  /// **'Trotzdem neu anlegen'**
+  String get duplicateCreate;
 }
 
 class _LDelegate extends LocalizationsDelegate<L> {

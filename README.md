@@ -43,10 +43,11 @@
   Text einfügen („200 g Mehl“, „1 ½ TL Salz“) und werden zerlegt
 - **Import per Link:** Rezeptseiten mit Rezeptangaben (schema.org/Recipe) werden mit Foto,
   Zutaten, Schritten und Zeiten übernommen. In der App lädt das Gerät die Seite selbst.
-  Aus anderen Apps geht es über „Teilen“ → Codex Culinarium: Android öffnet den Import
-  direkt; auf iPhone und iPad zeigt das Teilen-Fenster Titel und Foto, „Speichern“ legt
-  das Rezept in eine Warteliste ohne Obergrenze, und die App übernimmt beim nächsten
-  Öffnen alle wartenden Rezepte
+  Aus anderen Apps geht es über „Teilen“ → Codex Culinarium: Auf Android, iPhone und iPad
+  zeigt das Teilen-Fenster Titel und Foto, „Speichern“ legt das Rezept in eine Warteliste
+  ohne Obergrenze, und die App übernimmt beim nächsten Öffnen alle wartenden Rezepte.
+  Gibt es ein Rezept von derselben Seite schon, fragt die App nach (vorhandenes öffnen,
+  trotzdem neu anlegen oder abbrechen); aus der Warteliste wird es übersprungen und gemeldet
 - **Rezept aus einem Foto:** Kochbuchseite, Zeitschrift oder Zettel abfotografieren, auch
   mehrere Seiten. Der Text wird auf dem Gerät gelesen (Android: Tesseract, iPhone und iPad:
   Texterkennung von iOS), nichts verlässt das Handy. Gedruckter Text klappt gut,

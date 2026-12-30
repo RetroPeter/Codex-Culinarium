@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/api.dart';
@@ -9,7 +8,6 @@ import '../l10n/app_localizations.dart';
 import '../theme/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/logo.dart';
-import 'import_sheet.dart';
 import 'mealplan_page.dart';
 import 'recipes_page.dart';
 import 'settings_page.dart';
@@ -36,16 +34,10 @@ class _ShellState extends State<Shell> {
     ShareInbox.listen(onLinks: _shared, onText: _sharedText);
   }
 
-  /// Links aus dem Teilen-Menü. Android öffnet die App direkt: Import mit Vorschau.
-  /// iOS bringt eine Warteliste mit: alles nacheinander ohne Rückfrage übernehmen.
+  /// Links aus dem Teilen-Fenster (Warteliste): alles nacheinander ohne Rückfrage übernehmen
   void _shared(List<String> links) {
     if (!mounted || !context.canEdit) return;
-    if (defaultTargetPlatform == TargetPlatform.iOS) {
-      _importQueue(links);
-    } else if (links.isNotEmpty) {
-      setState(() => _tab = _Tab.recipes);
-      showImportSheet(context, initial: links.first, start: true);
-    }
+    _importQueue(links);
   }
 
   /// Geteilter Rezepttext (z. B. aus einer E-Mail): zum Prüfen öffnen
@@ -66,6 +58,7 @@ class _ShellState extends State<Shell> {
     if (r == null || !mounted) return;
     final lines = [
       if (r.imported > 0) l.shareImported(r.imported),
+      if (r.existing.isNotEmpty) l.shareExisting(r.existing.join(', ')),
       for (final (link, e) in r.failed)
         if (!(e is ApiException && e.code == 'unreachable'))
           l.shareFailed(Uri.tryParse(link)?.host ?? link, errorText(context, e)),
