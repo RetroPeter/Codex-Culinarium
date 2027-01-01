@@ -1573,7 +1573,7 @@ abstract class L {
   /// No description provided for @rightEdit.
   ///
   /// In de, this message translates to:
-  /// **'Darf Rezepte anlegen und ändern'**
+  /// **'Darf Rezepte und den Wochenplan ändern'**
   String get rightEdit;
 
   /// No description provided for @rightEditShort.

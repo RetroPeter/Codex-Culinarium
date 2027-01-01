@@ -246,7 +246,7 @@
   "importDone": "{imported} imported, {skipped} skipped",
   "newUser": "New user",
   "newPasswordOptional": "New password (empty = unchanged)",
-  "rightEdit": "May create and edit recipes",
+  "rightEdit": "May change recipes and the meal plan",
   "rightEditShort": "Editor",
   "rightPassword": "May change own password",
   "rightAdmin": "Administrator",

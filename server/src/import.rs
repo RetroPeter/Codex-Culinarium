@@ -520,7 +520,11 @@ fn meta(html: &str, property: &str) -> Option<String> {
     let end = start + lower[start..].find('>')?;
     let tag = &html[start..end];
     let c = tag.to_ascii_lowercase().find("content=")? + 8;
-    let quote = tag[c..].chars().next()?;
+    // Nur echte Anführungszeichen: Dahinter beginnt sicher ein neues Zeichen
+    let quote = tag[c..]
+        .chars()
+        .next()
+        .filter(|q| matches!(q, '"' | '\''))?;
     let rest = &tag[c + 1..];
     let value = &rest[..rest.find(quote)?];
     Some(decode_entities(value))
@@ -544,7 +548,8 @@ pub fn decode_entities(s: &str) -> String {
     while let Some(i) = rest.find('&') {
         out.push_str(&rest[..i]);
         rest = &rest[i..];
-        let Some(end) = rest[..rest.len().min(12)].find(';') else {
+        // Nach Bytes suchen: Ein Schnitt an fester Stelle läge sonst mitten in einem Umlaut
+        let Some(end) = rest.bytes().take(12).position(|b| b == b';') else {
             out.push('&');
             rest = &rest[1..];
             continue;
@@ -670,6 +675,22 @@ mod tests {
             "a & b – c – ½"
         );
         assert_eq!(decode_entities("Fish & Chips"), "Fish & Chips");
+        // Ein Umlaut genau an der Suchgrenze hinter dem „&“ brachte die Anfrage zum Absturz
+        for s in ["Mit Salz & Pfeffer würzen", "&ääääääää", "&€€€€;"] {
+            assert_eq!(decode_entities(s), s);
+        }
+    }
+
+    #[test]
+    fn title_without_real_quotes() {
+        let url = url::Url::parse("https://example.org/x").unwrap();
+        // Typografische Anführungszeichen sind keine: dann gilt der Seitentitel
+        let r = parse_html(
+            "<meta property=\"og:title\" content=“Kürbissuppe”><title>Suppe</title>",
+            &url,
+        )
+        .unwrap();
+        assert_eq!(r.name, "Suppe");
     }
 
     #[test]

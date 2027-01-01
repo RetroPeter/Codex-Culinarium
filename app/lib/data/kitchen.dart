@@ -934,6 +934,12 @@ class Kitchen extends ChangeNotifier {
           p.dirty = p.deleted || !identical(p.entry, sent);
         }
       } on ApiException catch (e) {
+        if (e.code == 'forbidden') {
+          // Ohne Bearbeitungsrecht gilt der Plan des Servers: Ungesendetes verfällt, alles wird neu geholt
+          _plan.clear();
+          _seq = 0;
+          return;
+        }
         if (e.status != 404 && e.status != 400) rethrow;
       }
     }

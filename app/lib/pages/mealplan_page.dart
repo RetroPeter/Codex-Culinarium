@@ -33,6 +33,9 @@ class _MealPlanPageState extends State<MealPlanPage> {
 
   Future<void> _add(DateTime day) => showAddToDaySheet(context, day);
 
+  Future<void> _open(String recipeId) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => RecipePage(id: recipeId)));
+
   Future<void> _entryMenu(PlanEntry e) async {
     final l = L.of(context);
     final action = await showModalBottomSheet<String>(
@@ -72,7 +75,7 @@ class _MealPlanPageState extends State<MealPlanPage> {
     final kitchen = context.kitchen;
     switch (action) {
       case 'open':
-        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => RecipePage(id: e.recipeId!)));
+        await _open(e.recipeId!);
       case 'move':
         final picked = await pickPlanDay(context, parseDay(e.day));
         if (picked != null) kitchen.updatePlan(e.id, day: dayKey(picked));
@@ -146,6 +149,8 @@ class _MealPlanPageState extends State<MealPlanPage> {
     final today = dayKey(DateTime.now());
     final end = addDays(_week, 6);
     final all = context.kitchen.plan(dayKey(_week), dayKey(end));
+    // Ohne Bearbeitungsrecht: Plan ansehen und Rezepte öffnen, aber nichts ändern
+    final editor = context.canEdit;
 
     final Widget body;
     {
@@ -173,8 +178,16 @@ class _MealPlanPageState extends State<MealPlanPage> {
                       ],
                     ),
                   ),
-                  for (final e in entries) _EntryTile(entry: e, onTap: () => _entryMenu(e)),
-                  _AddTile(onTap: () => _add(day)),
+                  for (final e in entries)
+                    _EntryTile(
+                      entry: e,
+                      onTap: editor
+                          ? () => _entryMenu(e)
+                          : e.recipeId == null
+                          ? null
+                          : () => _open(e.recipeId!),
+                    ),
+                  if (editor) _AddTile(onTap: () => _add(day)),
                 ];
               }(),
           ],
@@ -192,7 +205,8 @@ class _MealPlanPageState extends State<MealPlanPage> {
             child: Text(l.weekShort(isoWeek(_week))),
           ),
           IconButton(onPressed: () => _shift(1), icon: const Icon(Icons.chevron_right), tooltip: l.nextWeekTip),
-          IconButton(onPressed: _autofill, icon: const Icon(Icons.auto_awesome_outlined), tooltip: l.autofill),
+          if (editor)
+            IconButton(onPressed: _autofill, icon: const Icon(Icons.auto_awesome_outlined), tooltip: l.autofill),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(20),
@@ -217,7 +231,9 @@ class _EntryTile extends StatelessWidget {
   const _EntryTile({required this.entry, required this.onTap});
 
   final PlanEntry entry;
-  final VoidCallback onTap;
+
+  /// null = nicht antippbar (Notiz ohne Bearbeitungsrecht)
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

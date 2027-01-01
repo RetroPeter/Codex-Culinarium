@@ -110,7 +110,7 @@ class _RecipePageState extends State<RecipePage> {
       onSelected: _menu,
       itemBuilder: (_) => [
         if (editor) PopupMenuItem(value: 'edit', child: Text(l.edit)),
-        if (context.settings.mealplan) PopupMenuItem(value: 'plan', child: Text(l.addToPlan)),
+        if (editor && context.settings.mealplan) PopupMenuItem(value: 'plan', child: Text(l.addToPlan)),
         PopupMenuItem(value: 'cooked', child: Text(l.markCooked)),
         PopupMenuItem(value: 'rate', child: Text(l.rate)),
         if (!wide) PopupMenuItem(value: 'send', child: Text(l.sendRecipeMenu)),

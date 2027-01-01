@@ -850,7 +850,7 @@ class LEn extends L {
   String get newPasswordOptional => 'New password (empty = unchanged)';
 
   @override
-  String get rightEdit => 'May create and edit recipes';
+  String get rightEdit => 'May change recipes and the meal plan';
 
   @override
   String get rightEditShort => 'Editor';

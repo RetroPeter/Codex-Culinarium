@@ -77,12 +77,14 @@
 - **Export and import** of all recipes as a JSON file, in the app even without a server
 - **Appearance:** light (default), dark or system; German and English. With a server,
   appearance, language and tabs are the same on all devices
-- **Server:** users with permissions (administrator, editing), login protection, admin
-  log, nightly database backup
+- **Server:** users with permissions (administrator, editing; without "editing", recipes and
+  meal plan are view-only), login protection, admin log, nightly database backup
 
 ## Installation
 
-The server ships as a Docker image: `ghcr.io/retropeter/codex-culinarium:latest`.
+The server ships as a Docker image: `ghcr.io/retropeter/codex-culinarium:latest`. It is
+available for Intel/AMD (amd64) and 64-bit ARM (arm64, e.g. a Raspberry Pi with a 64-bit
+system); Docker picks the matching variant by itself.
 
 ### Synology NAS (Container Manager)
 

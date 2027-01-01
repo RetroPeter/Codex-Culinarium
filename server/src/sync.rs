@@ -316,6 +316,7 @@ pub async fn push_plan(
     user: CurrentUser,
     Json(p): Json<PlanPush>,
 ) -> ApiResult<StatusCode> {
+    user.editor()?;
     if !valid_uid(&p.uid) {
         return Err(ApiError::bad_request("invalid_uid"));
     }
@@ -337,7 +338,9 @@ pub async fn push_plan(
         }
         Some(e) => {
             e.check()?;
-            if existing.is_some_and(|t| t > e.updated_at) {
+            // Höchstens die Uhr des Servers: Ein Gerät mit vorgehender Uhr hielte den Eintrag sonst fest
+            let updated_at = e.updated_at.min(crate::now()).max(1);
+            if existing.is_some_and(|t| t > updated_at) {
                 // Server hat Neueres; das Gerät bekommt es beim nächsten Abholen
                 return Ok(StatusCode::NO_CONTENT);
             }
@@ -371,7 +374,7 @@ pub async fn push_plan(
             .bind(e.position)
             .bind(user.id)
             .bind(crate::now())
-            .bind(e.updated_at.max(1))
+            .bind(updated_at)
             .bind(seq)
             .execute(&mut *tx)
             .await?;
@@ -428,7 +431,8 @@ pub async fn push_mark(
     .bind(m.rating)
     .bind(m.cooked_count)
     .bind(m.last_cooked)
-    .bind(m.updated_at)
+    // Höchstens die Uhr des Servers, wie beim Wochenplan
+    .bind(m.updated_at.min(crate::now()))
     .bind(seq)
     .execute(&mut *tx)
     .await?;

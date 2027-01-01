@@ -96,8 +96,6 @@ class Api {
 
   /// Adresse des Servers ohne `/api/v1` (für Fotos unter `/images/…`)
   String get origin => baseUrl.substring(0, baseUrl.length - '/api/v1'.length);
-  String? get accessToken => _tokens?.access;
-  bool get signedIn => _tokens != null;
 
   void useTokens(Tokens? tokens) => _tokens = tokens;
 

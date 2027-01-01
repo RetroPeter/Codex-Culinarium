@@ -439,7 +439,7 @@
   },
   "newUser": "Neuer Benutzer",
   "newPasswordOptional": "Neues Passwort (leer = unverändert)",
-  "rightEdit": "Darf Rezepte anlegen und ändern",
+  "rightEdit": "Darf Rezepte und den Wochenplan ändern",
   "rightEditShort": "Bearbeiten",
   "rightPassword": "Darf eigenes Passwort ändern",
   "rightAdmin": "Administrator",

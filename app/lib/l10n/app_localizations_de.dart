@@ -854,7 +854,7 @@ class LDe extends L {
   String get newPasswordOptional => 'Neues Passwort (leer = unverändert)';
 
   @override
-  String get rightEdit => 'Darf Rezepte anlegen und ändern';
+  String get rightEdit => 'Darf Rezepte und den Wochenplan ändern';
 
   @override
   String get rightEditShort => 'Bearbeiten';

@@ -906,6 +906,45 @@ async fn sync_between_devices() {
     assert_eq!(ch["marks"][0]["rating"], 5);
     assert_eq!(ch["plan"][0]["recipe_uid"], "geraet1-rezept-1");
 
+    // Ein Gerät mit vorgehender Uhr hält nichts fest: höchstens die Uhr des Servers gilt
+    let entry = |note: &str, at: i64| json!({"uid": "plan-uhr-vor-1", "entry": {"day": "2026-12-23", "meal": "lunch", "note": note, "updated_at": at}});
+    for (note, at) in [
+        ("Uhr geht vor", i64::MAX),
+        ("danach geändert", culinarium_server::now()),
+    ] {
+        let (s, _) = call(
+            &ctx,
+            "POST",
+            "/api/v1/sync/plan",
+            Some(&a),
+            Some(entry(note, at)),
+        )
+        .await;
+        assert_eq!(s, StatusCode::NO_CONTENT);
+    }
+    let mark = |rating: i64, at: i64| json!({"recipe_uid": "geraet1-rezept-1", "favorite": true, "want_to_cook": false, "rating": rating, "cooked_count": 2, "updated_at": at});
+    for (rating, at) in [(1, i64::MAX), (4, culinarium_server::now())] {
+        let (s, _) = call(
+            &ctx,
+            "POST",
+            "/api/v1/sync/mark",
+            Some(&a),
+            Some(mark(rating, at)),
+        )
+        .await;
+        assert_eq!(s, StatusCode::NO_CONTENT);
+    }
+    let ch = pull(&ctx, &a).await;
+    let ahead = ch["plan"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["uid"] == "plan-uhr-vor-1")
+        .unwrap();
+    assert_eq!(ahead["note"], "danach geändert");
+    assert!(ahead["updated_at"].as_i64().unwrap() <= culinarium_server::now());
+    assert_eq!(ch["marks"][0]["rating"], 4);
+
     // Foto mit eigenem Namen vom Gerät
     let name = "AbCdEfGhIjKlMnOpQrStUv";
     let (s, _) = raw(
@@ -986,6 +1025,29 @@ async fn sync_between_devices() {
     )
     .await;
     assert_eq!(s, StatusCode::FORBIDDEN);
+    // Auch der gemeinsame Wochenplan ist für sie gesperrt, anlegen wie löschen
+    for entry in [
+        json!({"day": "2026-12-24", "meal": "dinner", "note": "vom Leser"}),
+        Value::Null,
+    ] {
+        let body = json!({"uid": "plan-uhr-vor-1", "entry": entry});
+        let (s, _) = call(&ctx, "POST", "/api/v1/sync/plan", Some(&reader), Some(body)).await;
+        assert_eq!(s, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(
+        pull(&ctx, &reader).await["plan"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|p| p["uid"] == "plan-uhr-vor-1")
+            .count(),
+        1,
+        "der Eintrag steht noch"
+    );
+    // Persönliches (Favorit, Bewertung) bleibt ihnen
+    let own = json!({"recipe_uid": "geraet1-rezept-1", "favorite": true, "want_to_cook": true, "rating": 3, "cooked_count": 0, "updated_at": 5});
+    let (s, _) = call(&ctx, "POST", "/api/v1/sync/mark", Some(&reader), Some(own)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
 }
 
 /// Apps vor 1.0.9 schicken keine Nährwerte mit; gespeicherte dürfen dabei nicht verschwinden.

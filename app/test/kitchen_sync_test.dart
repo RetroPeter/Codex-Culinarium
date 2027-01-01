@@ -189,6 +189,33 @@ void main() {
     expect(k.allCategories, ['Suppen', 'Salate', 'Kuchen']);
   });
 
+  test('Wochenplan: lehnt der Server ab (kein Bearbeitungsrecht), gilt sein Plan', () async {
+    final server = await FakeServer.start();
+    server.changes = FakeServer.sync(
+      plan: [
+        {'uid': 'plan-0001', 'day': '2026-12-21', 'meal': 'dinner', 'note': 'Vom Server'},
+      ],
+    );
+    final (k, _) = await device();
+    k.connect(server.api, key: 'server|1');
+    await k.sync();
+    // Noch nicht gesendet: ein eigener Eintrag und eine Löschung
+    k
+      ..addToPlan(day: '2026-12-22', meal: Meal.lunch, note: 'Eigener Eintrag')
+      ..removePlan('plan-0001');
+    server
+      ..answer = ((request, _) => request == 'POST /sync/plan' ? (403, {'code': 'forbidden'}) : null)
+      ..requests.clear();
+    await k.sync();
+    expect((k.syncState, k.lastError), (SyncState.idle, null));
+    expect(k.plan('2026-12-01', '2026-12-31').map((e) => e.note), ['Vom Server']);
+    expect(pushes(server), ['POST /sync/plan'], reason: 'ein Versuch, danach ist nichts mehr vorgemerkt');
+
+    server.requests.clear();
+    await k.sync();
+    expect(pushes(server), isEmpty);
+  });
+
   test('Ein Foto, das der Server ablehnt, hält den Abgleich nicht auf und wird neu geschickt', () async {
     final server = await FakeServer.start();
     final (k, _) = await device();
